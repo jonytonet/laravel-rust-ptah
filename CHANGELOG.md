@@ -1,0 +1,174 @@
+# Changelog
+
+All notable changes to `laravel-rust-ptah` (ptah for Laravel for Rust) are documented here.
+
+Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html) with the 0.x policy below.
+
+**Versioning policy.** 0.1.x: bug fixes and parity fixes with ptah PHP. 0.2.0: new features that
+change the crate's API, a breaking change, or the move to Laravel for Rust 0.2. 1.0: when Laravel for
+Rust leaves beta.
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-03
+
+First public release: a port of [jonytonet/ptah](https://github.com/jonytonet/ptah) (Laravel PHP) to
+**Laravel for Rust 0.1.x (beta)**, released together with ptah PHP 1.68.0 and
+[`@ptah-ui/kit`](https://www.npmjs.com/package/@ptah-ui/kit) 0.1.0, the React/Vue front end both
+share. Low-code CRUD screens configured in the database (`crud_configs`, the PHP JSON), served on the
+same headless API contract.
+
+### Requirements
+
+- Rust 1.99+ (edition 2024), Laravel for Rust 0.1.x (`laravel-rust = "0.1"`, tested with 0.1.4).
+- PostgreSQL (the `postgres` feature, on by default).
+- Node.js/npm for `@ptah-ui/kit` (React 19 or Vue 3.5, Inertia, Vite).
+
+### Install and stacks
+
+- `PtahServiceProvider` with `Screen::new(key, table)` (`.page`, `.gate`, `.label`, `.icon`,
+  `.hide_from_menu`, `.hooks`, `.history`, `.attachments`, `.config_route`).
+- `ptah:install` (idempotent): provider wiring, `src/ptah_screens.rs`, auth, the Inertia pages
+  (CRUD, login/2FA/profile, dashboard, exports, administration), the persistent layout, CSRF, icons,
+  error pages, the notification channel and `npm install @ptah-ui/kit` (`--ui-path` for a local
+  checkout, `--skip-npm`, `--no-auth`). A generated file is only replaced while it is an unedited
+  previous version.
+- React (the skeleton's stack) or Vue: `ptah:install --stack vue` (or detected from `@inertiajs/vue3`)
+  swaps the Inertia entry, the Vite plugin and writes the `.vue` pages and `PtahShell.vue`.
+- `ptah:forge Entity --fields=...` (migration, model, screen config, screen registration; PHP type
+  names, `enum(a|b)`, `default=`, real `foreignId` FKs, `--no-menu`), `--db` (from an existing table),
+  `--api` (JSON handlers, routes, OpenAPI 3.1) and `--factory` (factory + seeder).
+
+### Listing and filters
+
+- Search (also through relations and masks), sort, pagination, per-type filter operators, quick
+  dates, `customFilters` (direct, `whereHas`, aggregate), link filters `?f[...]`, advanced search,
+  "filter by this value", saved filters; money in cents filtered in currency units.
+- Relations without models (`colsRelacao`, nested, `colsRelacaoBusca`, `colsRelacaoNested`) resolved
+  from the database (Laravel conventions or the optional `relations` key); `joins` and `colsSource`
+  checked against `information_schema`.
+- Every PHP renderer, `contitionStyles` (rows, cards and kanban cards; the front end picks a readable
+  text colour and the row's `--pc-row-ink`), hex badges (`pc-hexbadge`), cell style/class/icon, row link.
+- Totals, group breaks with subtotals, `groupBy` + aggregates; row actions, bulk actions
+  (`ptah::BulkActionHandler`), trash with undo; per-user preferences (`crud.{table}`, PHP's 2.3.0
+  format).
+
+### Form and validation
+
+- Searchdropdowns (model, relation labels, cascade, service sources, masked labels), masks
+  (`mask_preset`, `mask`), money in cents, uploads (image/file), computed fields (`colsOnChange`, a
+  closed evaluator of the `symfony/expression-language` syntax), form drafts.
+- The PHP rules (`colsRequired`, `colsValidations`: min/max, digits, between, regex, alpha, dates,
+  confirmed, unique, dateFormat, cpf, cnpj, phone, ncm…) with the Laravel validator's messages in en
+  and pt_BR.
+- Lifecycle hooks (`ptah::CrudHooks`: before/after create/update, before_delete, deletion_blocked);
+  `created_by`/`updated_by` filled when the table has them.
+
+### Permissions, RBAC and auth
+
+- Optional auth module: login, forgot/reset password, 2FA (TOTP, e-mail code, recovery codes),
+  profile (data, password, photo, appearance, active sessions), with ptah PHP's limits and rules.
+- Per-screen `ptah::Gate` and named abilities, or the optional modules: companies (active company,
+  switcher, `companyField` scope everywhere) and RBAC (roles, pages, objects, per-company roles,
+  `colsPermission`, audit, cache) with their admin screens; `ptah::can`, `require_permission`,
+  `require_master`; `PTAH_PERMISSION_DRIVER=gate`. Commands `ptah:module`, `ptah:seed-defaults`,
+  `ptah:permission:sync`, `ptah:permission:why`, `ptah:audit-prune`.
+
+### Dashboard
+
+- `ptah::Widget` (`stat`, `trend`, `breakdown`, `latest`) declared in the provider, groups,
+  `GET /ptah/api/dashboard`, the `/dashboard` page; PHP's `DashboardService` rules (company, trash,
+  permission, cache, periods); numbers in the language's separators; a failing widget shows a
+  translated message (detail in the log and with `APP_DEBUG`).
+
+### Kanban, calendar, cards and master/detail
+
+- `kanbanConfig` (locked columns, transitions, `with`, the "invalid value" column) and
+  `calendarConfig`; `GET {screen}/kanban`, `GET {screen}/calendar`, `POST {screen}/{id}/move`.
+- Each kanban card carries `style` — the row's `contitionStyles` rule, raw or `null` — and the front
+  end paints it with the row's readable text colour (as ptah PHP 1.68.0).
+- Card view (responsive), master/detail child screens (`masterDetail`, parent key locked).
+
+### History, attachments, import and export
+
+- Record history (`ptah:history:install`), attachments (`ptah:attachments:install`, private disk).
+- Import of CSV (Brazilian Excel: `;`, Windows-1252, BOM), XLSX and XLS with review and an
+  all-or-nothing transaction.
+- Export to XLSX (`rust_xlsxwriter`), PDF (`pdf-writer`, the base fonts as PHP's FPDF) and print, with
+  what the listing shows (labels, order, dates) and the language's booleans and number separators;
+  queued export for large volumes (`ptah_exports`, the exports panel, `ptah:export-prune`).
+
+### Config editor and CLI
+
+- The visual config editor (the gear of the listing) on PHP's contract: the 24 editor actions,
+  preview, audience count, merge and schema validation; it writes to the screen's route.
+- `ptah:config` (flags and wizard), `ptah:config:doctor`, `ptah:config:export-all` / `import-all`
+  (PHP's envelope — an export from PHP imports here and vice versa), `ptah:config:relabel`,
+  `ptah:docs`, `ptah:field {Entity} add`, `ptah:blueprint spec.json` (PHP's spec format).
+
+### Menu, companies, notifications and settings
+
+- Layout with menu (`config` or `database` driver), personal menu, "go to a screen" box; menu admin
+  (`PTAH_MODULE_MENU`, `/ptah-menu`, `ptah:menu-sync`, `ptah:menu-cache-clear`).
+- Notification centre (optional): `ptah::notify*`, the bell, per-screen rules, real time,
+  `ptah:notification-prune`.
+- System settings (`ptah::SettingDef`, `ptah::setting*`, `/ptah-settings`, `ptah:settings:install`).
+
+### AI and MCP
+
+- Optional AI assistant (`PTAH_MODULE_AI_AGENT`): the chat and the provider screen, 12 providers
+  (OpenAI, Anthropic, Gemini, xAI, DeepSeek, Groq, Mistral, OpenRouter, Perplexity, Z, Ollama,
+  OpenAI-compatible) plus a `fake` provider for tests, SSE streaming, tools (`ptah::AiTool`) with
+  permissions and confirmable actions, `/commands`, attachments, rate limit and daily token budget.
+- `ptah:mcp`: an MCP server (stdio) with the nine read-only tools of PHP's `PtahServer`.
+- `ptah:skills` (agent skills + `AGENTS.md` block) and `ptah:ide` (CrudConfig JSON Schema).
+
+### Diagnostic tools
+
+- `ptah:map`, `ptah:screen`, `ptah:check` (with `--write` in a rolled-back transaction),
+  `ptah:why-empty`, `ptah:last-error`, `ptah:upgrade-check` — the PHP commands with the same output.
+
+### Language
+
+- Server and screens in `en` or `pt_BR` (`PTAH_LOCALE`, default `pt_BR`): validation, toasts, API
+  messages, auth, e-mails, error pages, exports and the dashboard numbers, with the keys and texts of
+  ptah PHP's `ui.php`. Tests refuse hard-coded visible text in the generated pages and the views and a
+  translation key missing in either language.
+- Brand logo and colours (`PTAH_BRAND_LOGO`, `PTAH_COLOR_*`), the saved light/dark theme on the first
+  frame, themed error pages (403, 404, 419, 429, 500, 503).
+
+### Compatibility with ptah PHP
+
+- Same JSON contract and screen config. A parity campaign against ptah PHP 1.67.6/1.67.7 on the same
+  PostgreSQL database compared ~680 API calls JSON to JSON and 13 exported files cell by cell and page
+  by page, in light and dark mode; every difference was fixed on the side that was wrong (several in
+  PHP).
+- Accepted differences: the body of a bare 404 (`''` vs `Not Found`), `''` vs `null` in `BETWEEN`
+  lists, a relative vs absolute export URL, the editor's `hints.traitMissing` (always `false` here).
+- By design: the CLI `{model}` is the screen's table (a registered key or the PHP model name also
+  work); hooks are code, not names in the config; no `$fillable`/accessors; relations come from the
+  database; `ptah:blueprint` needs two runs (the generated code must be compiled).
+- Rust additions: the `relations` config key, `ptah:notification-prune`, the `fake` AI provider,
+  `PTAH_LOGO_DISK`, `selectAllMatching` in the bulk endpoint.
+
+### Known limitations
+
+- PostgreSQL only; React and Vue only (no Blade/Livewire, no Bootstrap CSS option).
+- `colsMetodoCustom` and hooks named in the config (PHP classes) are not available; preferences need
+  a logged-in user; the queued-export worker cannot call the app's `Gate`; no guest AI chat; no stack
+  traces in `ptah:last-error`; `PTAH_FORCE_LOCALE`, `PTAH_ERROR_PAGES` and the 405 page do not exist.
+- Laravel for Rust is in beta: the crate's API may change in 0.2.
+
+### Development history (summary)
+
+Built in phases before this release: F0–F1 (screens, listing, auth, layout, language), F2 (form,
+uploads, hooks, export, queued export, computed fields), F3 (companies, permissions, notifications,
+settings), F4 (kanban/calendar, master/detail, history, attachments, import, config editor and CLI,
+dashboard, menu admin), F5 (diagnostic tools, MCP, skills, AI assistant, Vue stack), followed by two
+parity rounds with ptah PHP, a UI and contrast review, a language audit and the move of the front end
+to the npm package `@ptah-ui/kit` (an app on the old local `@ptah/ui` is updated by `ptah:install`
+and flagged by `ptah:upgrade-check`).
+
+[Unreleased]: https://github.com/jonytonet/laravel-rust-ptah/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/jonytonet/laravel-rust-ptah/releases/tag/v0.1.0

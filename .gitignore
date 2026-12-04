@@ -1,0 +1,10 @@
+/target
+**/target
+node_modules/
+.env
+.env.*
+!.env.example
+/sandbox/
+
+# Plano interno (pt-BR), fica fora do repositorio publico
+/PLANO.md

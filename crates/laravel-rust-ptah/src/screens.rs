@@ -1,0 +1,197 @@
+//! As telas que o app registrou. So elas existem para a API.
+//!
+//! ```ignore
+//! Screen::new("products", "products").page("/products")
+//! Screen::new("relatorio", "orders").gate(SoLeitura)
+//! ```
+
+use std::sync::{Arc, OnceLock};
+
+use crate::gate::Gate;
+use crate::hooks::CrudHooks;
+
+#[derive(Clone)]
+pub struct Screen {
+    /// A chave que a URL da API usa. O cliente nunca nomeia a tabela.
+    pub key: String,
+    pub table: String,
+    /// O caminho da pagina da tela (Inertia `Ptah/Crud`); None: so a API.
+    pub page: Option<String>,
+    pub gate: Option<Arc<dyn Gate>>,
+    /// O texto no menu; sem ele, o titulo da config salva (`displayName`), senao a chave.
+    pub label: Option<String>,
+    /// O icone no menu (`bx bx-cube`).
+    pub icon: Option<String>,
+    /// Aparece no menu (driver `config`) quando tem pagina. Padrao: sim.
+    pub in_menu: bool,
+    /// Os hooks do ciclo de vida (`ptah::CrudHooks`): antes/depois de criar, editar, excluir.
+    pub hooks: Option<Arc<dyn CrudHooks>>,
+    /// Grava o historico de alteracoes da tabela (o `use RecordsHistory` do model no PHP):
+    /// `.history()`. Vale para toda tela da mesma tabela.
+    pub history: bool,
+    /// Aceita anexos por registro (o `use HasAttachments` do model no PHP): `.attachments()`.
+    pub attachments: bool,
+    /// Os filtros travados (`lockedFilters` do PHP): coluna = valor em toda consulta e em toda
+    /// gravacao. So o motor os poe (a tela de detalhe do master/detail); o cliente nunca.
+    pub(crate) locked: Vec<(String, String)>,
+    /// Qual config da tela ler (`crud_configs.route`): o `->configRoute()` do `CrudScreen` do PHP.
+    /// Sem ela, a chave da tela; a config da rota cai na global (`route = ''`) quando nao existe.
+    pub(crate) config_route: Option<String>,
+}
+
+impl Screen {
+    pub fn new(key: &str, table: &str) -> Self {
+        Self {
+            key: key.to_owned(),
+            table: table.to_owned(),
+            page: None,
+            gate: None,
+            label: None,
+            icon: None,
+            in_menu: true,
+            hooks: None,
+            history: false,
+            attachments: false,
+            locked: Vec::new(),
+            config_route: None,
+        }
+    }
+
+    /// Qual config ler (`crud_configs.route`), como o `->configRoute('minhas-vendas')` do PHP: duas
+    /// telas da mesma tabela com colunas, filtros e botoes diferentes. Padrao: a chave da tela.
+    #[must_use]
+    pub fn config_route(mut self, route: &str) -> Self {
+        self.config_route = Some(route.trim_matches('/').to_owned());
+        self
+    }
+
+    /// A rota da config desta tela (`configRoute ?? key` do `CrudScreen::mountArguments`).
+    pub fn route(&self) -> String {
+        self.config_route.clone().unwrap_or_else(|| self.key.clone())
+    }
+
+    /// Grava quem mudou o que e quando (criar, editar, excluir, restaurar) em `ptah_record_history`
+    /// — o `use RecordsHistory;` do model no PHP — e mostra o botao Historico no formulario.
+    /// Rode `laravel ptah:history:install` e `laravel migrate` antes. Vale para a TABELA: toda
+    /// gravacao do motor nela (de qualquer tela, da importacao, do kanban) entra no historico.
+    #[must_use]
+    pub fn history(mut self) -> Self {
+        self.history = true;
+        self
+    }
+
+    /// Arquivos anexados aos registros (`ptah_attachments`, disco privado `PTAH_ATTACHMENTS_DISK`)
+    /// — o `use HasAttachments;` do model no PHP. Rode `laravel ptah:attachments:install` antes.
+    #[must_use]
+    pub fn attachments(mut self) -> Self {
+        self.attachments = true;
+        self
+    }
+
+    #[must_use]
+    pub fn page(mut self, path: &str) -> Self {
+        self.page = Some(path.to_owned());
+        self
+    }
+
+    /// O texto da tela no menu.
+    #[must_use]
+    pub fn label(mut self, label: &str) -> Self {
+        self.label = Some(label.to_owned());
+        self
+    }
+
+    /// O icone da tela no menu (`bx bx-cube`).
+    #[must_use]
+    pub fn icon(mut self, icon: &str) -> Self {
+        self.icon = Some(icon.to_owned());
+        self
+    }
+
+    /// Tira a tela do menu automatico (a pagina continua existindo).
+    #[must_use]
+    pub fn hide_from_menu(mut self) -> Self {
+        self.in_menu = false;
+        self
+    }
+
+    /// Os hooks da tela: `.hooks(ProdutoHooks)` (veja `ptah::CrudHooks`).
+    #[must_use]
+    pub fn hooks(mut self, hooks: impl CrudHooks) -> Self {
+        self.hooks = Some(Arc::new(hooks));
+        self
+    }
+
+    #[must_use]
+    pub fn gate(mut self, gate: impl Gate) -> Self {
+        self.gate = Some(Arc::new(gate));
+        self
+    }
+}
+
+static SCREENS: OnceLock<Vec<Screen>> = OnceLock::new();
+
+pub(crate) fn set(screens: Vec<Screen>) {
+    for screen in screens.iter().filter(|s| s.key.contains("..")) {
+        tracing::warn!(key = %screen.key, "ptah: uma tela registrada nao pode ter `..` na chave (e a forma da chave de uma tela de detalhe) — ignorada");
+    }
+    let _ = SCREENS.set(screens);
+}
+
+pub(crate) fn all() -> Vec<Screen> {
+    SCREENS.get().cloned().unwrap_or_default()
+}
+
+pub(crate) fn keys() -> Vec<String> {
+    SCREENS.get().map(|list| list.iter().map(|s| s.key.clone()).collect()).unwrap_or_default()
+}
+
+pub(crate) fn find(key: &str) -> Option<Screen> {
+    // Uma chave com `..` so nomeia a tela de detalhe de uma linha: nunca uma registrada (o
+    // registro do PHP recusa; aqui ela fica de fora, com um aviso no registro).
+    if key.contains("..") {
+        return None;
+    }
+    SCREENS.get()?.iter().find(|screen| screen.key == key).cloned()
+}
+
+/// A tabela grava historico: alguma tela registrada dela pediu `.history()`.
+pub(crate) fn records_history(table: &str) -> bool {
+    SCREENS.get().is_some_and(|list| list.iter().any(|s| s.table == table && s.history))
+}
+
+/// A tabela aceita anexos: alguma tela registrada dela pediu `.attachments()`.
+pub(crate) fn has_attachments(table: &str) -> bool {
+    SCREENS.get().is_some_and(|list| list.iter().any(|s| s.table == table && s.attachments))
+}
+
+/// A primeira tela registrada de uma tabela (o gate e os hooks de uma tela de detalhe).
+pub(crate) fn by_table(table: &str) -> Option<Screen> {
+    SCREENS.get()?.iter().find(|screen| screen.table == table).cloned()
+}
+
+/// A tela de um pedido: uma registrada, ou uma tela de detalhe (`{pai}..{id}.{indice}`) montada
+/// no servidor a partir da config do pai (veja `details`). None: 404.
+pub(crate) async fn resolve(key: &str, request: &laravel::prelude::Request) -> laravel::Result<Option<Screen>> {
+    if let Some(screen) = find(key) {
+        return Ok(Some(screen));
+    }
+    Box::pin(crate::details::resolve(key, request)).await
+}
+
+pub(crate) fn by_page(path: &str) -> Option<Screen> {
+    SCREENS.get()?.iter().find(|screen| screen.page.as_deref() == Some(path)).cloned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Screen;
+
+    #[test]
+    fn a_rota_da_config_e_a_chave_ou_a_declarada() {
+        // `configRoute ?? key` do `CrudScreen::mountArguments` do PHP.
+        assert_eq!(Screen::new("sales", "sales").route(), "sales");
+        assert_eq!(Screen::new("minhas-vendas", "sales").config_route("/vendas/minhas/").route(), "vendas/minhas");
+        assert_eq!(Screen::new("x", "sales").config_route("").route(), "", "a rota vazia e a config global");
+    }
+}

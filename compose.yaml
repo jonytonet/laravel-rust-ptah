@@ -1,0 +1,37 @@
+# docker compose up -d        -> sobe o banco e o container de desenvolvimento
+# docker compose exec dev bash -> entra no container (o repositorio fica em /work)
+services:
+  dev:
+    build:
+      context: .
+      dockerfile: docker/dev.Dockerfile
+    command: sleep infinity
+    working_dir: /work
+    volumes:
+      - .:/work
+      - cargo-registry:/usr/local/cargo/registry
+      - cargo-git:/usr/local/cargo/git
+      - target:/work/target
+    environment:
+      DATABASE_URL: postgres://postgres:${PTAH_DB_PASSWORD:-postgres}@db:5432/laravel
+    ports:
+      - "8000:8000"
+      - "5173:5173"
+    depends_on:
+      - db
+
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: ${PTAH_DB_PASSWORD:-postgres}
+      POSTGRES_DB: laravel
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "55432:5432"
+
+volumes:
+  cargo-registry:
+  cargo-git:
+  target:
+  pgdata:

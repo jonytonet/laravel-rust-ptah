@@ -1,0 +1,489 @@
+/* ptah — os tokens de aparencia (--ptah-*) do ptah PHP (resources/css/ptah-components.css:
+   o :root, o .ptah-dark e os presets html[data-ptah-*]), para o @ptah-ui/kit no Laravel for Rust.
+   O ptah-ui.css le estes tokens (var(--ptah-*, fallback)); sem eles o modo escuro e os seis
+   eixos da Aparencia do perfil nao tinham CSS. Servido em /vendor/ptah/ptah-tokens.css pelo
+   laravel-rust-ptah e ligado pelo {{ ptah_head() }}. Copiado do PHP: mude la e copie de novo. */
+
+:root {
+    /* Tells the browser which native UI scheme (form controls, scrollbars, date-picker
+       chrome, autofill) to render. Without this, native <input type="date">/<select>
+       always paint with the OS light scheme even inside .ptah-dark, since color-scheme
+       is not something a background-color override can fix. .ptah-dark below wins by
+       source order (see the comment on that block). */
+    color-scheme: light;
+
+    /* Brand token (host overrides via @theme --color-primary) */
+    --ptah-primary:        var(--color-primary, #5b21b6);
+    /* Derived tints — used for rings, soft backgrounds and borders. The
+       "-soft/-softer/-border" tints below mix against --ptah-surface (not a
+       literal #ffffff) so they land on the correct opaque surface if a host
+       ever overrides that token — see the Fase 1 neutral tokens below. */
+    --ptah-primary-ring:   color-mix(in srgb, var(--ptah-primary) 15%, transparent);
+    --ptah-primary-soft:   color-mix(in srgb, var(--ptah-primary) 7%, var(--ptah-surface));
+    --ptah-primary-softer: color-mix(in srgb, var(--ptah-primary) 5%, var(--ptah-surface));
+    --ptah-primary-border: color-mix(in srgb, var(--ptah-primary) 35%, var(--ptah-surface));
+    /* Mixed with pure black in both scopes (not a surface) — left alone. */
+    --ptah-primary-strong: color-mix(in srgb, var(--ptah-primary) 85%, #000000);
+    /* Light text-on-dark variant for dark mode accents. Mixed with a literal
+       #ffffff (not --ptah-surface) on purpose: this is the dark-mode "lite"
+       text/border tint, so mixing it against the dark-mode --ptah-surface
+       (#1e293b) would darken it right back down, defeating the whole point.
+
+       45%, not the original 55%: this token is the ink on --ptah-primary-soft-d
+       in four shipped components (.ptah-c-dd_item_sel, .ptah-c-btn_on,
+       .ptah-c-active_badge, .ptah-c-saved_filter_btn) and at 55% that pair
+       measured 4.47:1 with the config/ptah.php default primary (#5b21b6) —
+       under the 4.5:1 floor for text. It went unnoticed because forge.css
+       defaults to #1e40af, which lands at 4.55:1: the demo app passed while a
+       stock install did not. 45% gives 5.63:1 there and 5.67:1 on #1e40af.
+       50% would also pass but leaves only ~0.5 of margin, and --color-primary
+       is host-configurable. Contrast is monotonic in this direction (the token
+       is only ever ink or border on a dark ground), so raising the white share
+       cannot regress any other call site. */
+    --ptah-primary-lite:   color-mix(in srgb, var(--ptah-primary) 45%, #ffffff);
+    --ptah-primary-soft-d: color-mix(in srgb, var(--ptah-primary) 25%, transparent);
+
+    /* Same "-lite" derivation as --ptah-primary-lite, for the semantic colors — the
+       raw success/danger/warn tokens read fine as text on white but fail (or come
+       dangerously close) as text/border on the dark card surface (#1e293b). Used by
+       the active-tab indicator (.ptah-c-tab_active_*). Local to this file, no new
+       token added to forge.css. */
+    --ptah-success-lite: color-mix(in srgb, var(--color-success, #10b981) 55%, #ffffff);
+    --ptah-danger-lite:  color-mix(in srgb, var(--color-danger, #ef4444) 55%, #ffffff);
+    --ptah-warn-lite:    color-mix(in srgb, var(--color-warn, #f59e0b) 55%, #ffffff);
+
+    /* The mirror of -lite: danger dark enough to read as TEXT on a danger-tinted
+       LIGHT background (bg-danger-light, #fee2e2). Needed because raw --color-danger
+       on that tint is 3.08:1 and --color-danger-dark only reaches 3.95:1 — both under
+       the 4.5:1 floor. 75% lands on 5.00:1; 80% would technically pass at 4.53:1 but
+       0.03 of margin is not margin when --color-danger is host-configurable. */
+    --ptah-danger-strong: color-mix(in srgb, var(--color-danger, #ef4444) 75%, #000000);
+
+    /* Same "-strong" idiom as --ptah-danger-strong, for forge-alert's success/warn
+       variants: dark enough to read as TEXT on their own tinted LIGHT background
+       (bg-success-light #d1fae5 / bg-warn-light #fef3c7). Raw --color-success on its
+       own tint is 2.24:1 and raw --color-warn is 1.93:1 — both far under the 4.5:1
+       floor, and both worse than danger's 3.08:1 (success/warn start from a brighter
+       hue, so they need more black to compensate). 60% success clears 5.46:1. Warn
+       needs a more aggressive mix (~65% black) to clear the floor with real margin —
+       55% only reaches 5.55:1 at the edge of the range that still reads amber; the
+       chosen 35%/65% split leaves 9.70:1, closer to how much darker warn's raw hue
+       already is versus success/danger before any mixing. See AlertContrastTest. */
+    --ptah-success-strong: color-mix(in srgb, var(--color-success, #10b981) 60%, #000000);
+    --ptah-warn-strong:    color-mix(in srgb, var(--color-warn, #f59e0b) 35%, #000000);
+
+    /* Which pair to use (1.46.5):
+         - INK (text, icon, border that must read on the page): --ptah-*-strong.
+           It follows the mode — dark-mixed here, and the .ptah-dark block
+           points it at --ptah-*-lite — so one token reads in both.
+         - FILL under white text (a solid bar, an active button): --ptah-primary-deep.
+           Invariant: it stays dark in dark mode, where -strong turns light.
+       Before 1.46.5 -strong stayed dark in dark mode and a host using it for
+       text got dark-on-dark; the package hid this with per-rule .ptah-dark
+       overrides to -lite. */
+    --ptah-primary-deep: color-mix(in srgb, var(--ptah-primary) 85%, #000000);
+
+    /* Same "-soft" idiom as --ptah-primary-soft (mixed against --ptah-surface, not a
+       literal #ffffff, for the same "correct opaque surface if a host overrides the
+       token" reason), one per semantic color — the module-screen status/audit/MASTER
+       chips (Onda A UX-ACL, FIX 1) need a light tinted background to pair with the
+       existing -strong ink, and none existed before this pass (only the alert
+       component had its own one-off tint, not reusable here). Paired with the ink
+       tokens above: light chip = -strong text on -soft bg (~5-9.5:1, see
+       ModuleScreenSemanticChipContrastTest); dark chip = -lite text on the .ptah-dark
+       override of this same token below (~6.5-7.5:1). */
+    --ptah-success-soft: color-mix(in srgb, var(--color-success, #10b981) 16%, var(--ptah-surface));
+    --ptah-danger-soft:  color-mix(in srgb, var(--color-danger, #ef4444) 14%, var(--ptah-surface));
+    --ptah-warn-soft:    color-mix(in srgb, var(--color-warn, #f59e0b) 16%, var(--ptah-surface));
+
+    /* ── Neutral tokens (Fase 1 restyle) ──────────────────────────────────
+       Light-mode defaults for every neutral (non-brand, non-semantic) color
+       used below. Each has a dark override in the .ptah-dark block right
+       after this one. Values were derived 1:1 from the literals already in
+       this file — this pass is a pure tokenization, no color changed.
+       Host apps override BOTH blocks (see docs/Configuration.md) — redeclaring
+       only :root leaves .ptah-dark winning by source order in dark mode. */
+
+    /* Opaque backgrounds */
+    --ptah-canvas:                #ffffff; /* chrome flush with the page: toolbar, filter-panel card */
+    --ptah-surface:               #ffffff; /* default card-like surface: buttons, sticky cell, modal, delete-confirm */
+    --ptah-surface-raised:        #ffffff; /* shadow-elevated floating surface: dropdown menus, modal chrome */
+    --ptah-surface-sunken:        #f8fafc; /* recessed panel: modal body tint, master/detail row */
+    --ptah-surface-hover:         #f8fafc; /* generic interactive hover tint: buttons, rows, sticky cell, empty-state badge */
+    --ptah-menu-hover:            #f9fafb; /* dropdown/list item hover (subtly different from --ptah-surface-hover) */
+    --ptah-panel:                 #f8fafc; /* header/footer banding: thead, tfoot, filter-panel header/footer */
+    --ptah-field:                 #ffffff; /* active/focused input bg */
+    --ptah-field-muted:           #f8fafc; /* resting (unfocused) input bg — today identical to --ptah-panel; kept
+                                               separate because "campo em repouso" and "faixa de tabela" are different
+                                               roles that Fase 2 may want to diverge */
+    --ptah-control-ghost:         #f1f5f9; /* ghost-filled control chrome, e.g. column-visibility show/hide-all buttons */
+    --ptah-control-ghost-hover:   #e2e8f0; /* hover state of the above */
+
+    /* Borders / lines */
+    --ptah-line:              #f1f5f9; /* hairline divider: dropdowns, filter-panel header/footer, modal header, row bottom */
+    --ptah-line-strong:       #e2e8f0; /* more visible border: outer containers (toolbar, cards, wrapper), thead/tfoot 2px rule */
+    --ptah-line-control:      #cbd5e1; /* scrollbar track/thumb, save-filter input border */
+    /* Resting form-field border: per-page select, filter input, generic form border.
+       A field border is a UI component boundary, so the floor is 3:1 — and the old
+       #94a3b8 measured 2.56:1 against white and had since it was written. Every tone
+       preset already solves this token to exactly 3:1 against its own surface, and the
+       layout always emits a data-ptah-light attribute, so in practice a preset was
+       already covering it. This is the FALLBACK: it is what a host embedding the
+       BaseCrud in its own layout gets, with no data-ptah-* on <html> and therefore no
+       preset — the one path where the old value still rendered. Now 3.01:1, matching
+       the "puro" preset so the fallback and the default tone agree. */
+    --ptah-line-field:        #8f95a0;
+    --ptah-line-field-hover:  #64748b; /* hover border for the above — invariant across scope on purpose (same hex today
+                                           in both .ptah-c-fp_input:hover and .ptah-c-perpage:hover, light and dark) */
+
+    /* Text */
+    --ptah-text-strong:    #1e293b; /* darkest text: search input value, modal title (light side only — dark side is a
+                                        Fase-2-scale literal exception, see .ptah-dark .ptah-c-modal_ttl below) */
+    --ptah-text-field:     #1f2937; /* text typed/selected inside inputs and selects */
+    --ptah-text:           #374151; /* default body text: filter-panel copy, empty-state title, table footer, dropdown items */
+    --ptah-text-secondary: #475569; /* icon-button text, form labels */
+    /* These two carry the ONLY :root text values that were not calibrated
+       against a tinted background. They were slate (#64748b / #6b7280), which
+       clears 4.5:1 against pure white and fails against every tone that tints
+       its surfaces: 34 combinations of tone x background dropped under AA, the
+       worst at 3.62:1 (muted on papel's --ptah-surface-hover).
+
+       Those values never render on a ptah screen — every package layout stamps
+       `data-ptah-text`, and all three scales override both tokens with darker
+       grays — so this was invisible from inside the package. It is reachable
+       from OUTSIDE it: a host writing its own layout (see docs/CustomScreens.md)
+       that stamps a tone without a text scale gets exactly these.
+
+       Set to the `suave` scale's own values rather than to newly invented ones:
+       suave is the package's mildest calibrated scale, so the fallback now
+       behaves like the gentlest supported configuration instead of like a
+       fourth, uncalibrated one. Monotonic order against --ptah-text-secondary
+       is preserved (L 0.0886 < 0.1130 < 0.1234), which
+       AppearancePresetContrastTest enforces. */
+    --ptah-text-muted:     #5a5f65; /* muted text: helper copy, idle sort arrows, subtitles */
+    --ptah-text-faint:     #5e636a; /* faintest text: pagination summary, small field labels */
+    --ptah-icon-muted:     #64748b; /* toolbar icon glyphs — invariant across scope ON PURPOSE: .ptah-c-fp_chevron and
+                                        .ptah-c-search_x use the exact same hex in light and dark today */
+    --ptah-text-on-accent: #ffffff; /* white ink on solid accent/strong backgrounds — invariant across scope */
+
+    /* Same "invariant across scope" idiom as --ptah-icon-muted, for the CRUD
+       Config editor's two literal-tinted callout boxes (bg-sky-50 SQL-source
+       guide, bg-indigo-50 cascading-dropdown hint — see the ".ptah-cfg-content
+       .bg-sky-50 .text-slate-*" rules below). Those boxes keep their own
+       light background in EITHER theme (they were never part of the
+       bg-white/bg-slate-* repaint — see that section's own comment), but the
+       text-slate-400/500/600 nested inside them IS repainted file-wide for
+       the ambient canvas, which in .ptah-dark turns lighter — exactly wrong
+       for ink that still sits on a background that never left near-white.
+       One token, not one per slate shade: --ptah-text-muted's OWN light
+       value (#64748b) only reaches 4.26-4.46:1 on these two tints (below the
+       4.5:1 floor, still an improvement on the 2.29-2.41:1 it replaces but
+       not a pass) — --ptah-text-secondary's light value clears both
+       (6.78-7.11:1) with real margin, so every nested shade (400/500/600)
+       in these callouts routes through this ONE ink, not a muted/secondary
+       split that would leave the muted tier failing. */
+    --ptah-text-secondary-on-tint: #475569; /* --ptah-text-secondary's :root value, exact match */
+
+    /* Same "invariant across scope" idiom as --ptah-text-secondary-on-tint
+       immediately above, for the opposite half of the same defect (Onda 6,
+       CrudConfigDarkContrastBrowserTest): the small `bg-white` inline-code
+       chips nested INSIDE the bg-sky-50 SQL-source guide. --ptah-surface's
+       own dark value is correct for the AMBIENT canvas, but these chips sit
+       on a box whose background never leaves near-white — routing their
+       background through --ptah-surface directly paints them dark under
+       dark ink (inherited from --ptah-text-secondary-on-tint above), 1.93:1.
+       This is --ptah-surface's OWN :root (light) value, held fixed. */
+    --ptah-surface-on-tint: #ffffff; /* --ptah-surface's :root value, exact match */
+
+    /* ── Densidade (Onda B, eixo global de aparência) ────────────────────
+       Baseline: o que renderiza quando NADA (nem preset, nem `.ptah-base-crud`
+       local) define estes 4 tokens — mesmo papel que os outros tokens de
+       :root acima (fallback para um host que embuta o BaseCrud fora do
+       layout do pacote, sem nenhum data-ptah-* em <html>). Valores idênticos
+       à receita "confortável" abaixo e à antiga regra `.ptah-base-crud` sem
+       atributo (removida — ver html[data-ptah-density="confortavel"] e
+       DensityFontsizeCssParityTest::global_confortavel_matches_the_root_default_recipe).
+       Não variam por tema (claro/escuro), por isso vivem aqui e não em
+       .ptah-dark. Atenção: nenhum comentário dentro deste bloco :root pode
+       conter, literalmente, abre-chave e fecha-chave — os testes que fazem
+       parsing de CSS via regex (CssTokenResolver, AppearancePresetContrastTest,
+       DensityFontsizeCssParityTest...) não removem comentários antes de casar
+       o conteúdo do bloco, então a PRIMEIRA fecha-chave que aparecer — mesmo
+       dentro de um comentário — encerra o bloco prematuramente. */
+    --ptah-control-h:  2.25rem;
+    --ptah-control-px: .625rem;
+    --ptah-control-fs: .75rem;
+    --ptah-row-py:     .625rem;
+    /* Per-family density tokens. Families that were historically LARGER than
+       the BaseCrud toolbar controls (inputs at text-sm, default buttons,
+       module toolbars at py-3) get their own tokens instead of borrowing
+       --ptah-control-*: the review measured that sharing the control token
+       shrank every login/profile/module input from .875rem to .75rem for
+       users who never opened /profile. The comfortable value of each token
+       IS the pre-density value of its family — zero regression by
+       construction, not by numeric coincidence. */
+    --ptah-field-fs:   .875rem;
+    --ptah-field-py:   .625rem;
+    --ptah-bar-py:     .75rem;
+}
+
+/* ── Neutral tokens — dark overrides (Fase 1 restyle) ──────────────────────
+   Must come AFTER :root: both match <html>, same specificity (0,1,0), so
+   source order decides — .ptah-dark second means it wins when both are
+   present, which is exactly what dark mode needs. Only overrides what
+   actually differs from :root; --ptah-icon-muted and --ptah-text-on-accent
+   are intentionally absent here (invariant across scope, see :root comments).
+   --ptah-line-field-hover is also intentionally absent (same reason). */
+.ptah-dark {
+    /* Same specificity (0,1,0) as :root's color-scheme: light — wins by source order
+       (this block is declared after :root), matching how every other token below
+       overrides its :root default. This is the fix for native controls (date picker,
+       select popup, scrollbars, autofill) rendering with the light OS scheme on any
+       screen that isn't the BaseCrud filter panel (which already special-cases this
+       locally in _scripts.blade.php — that rule is more specific and keeps working
+       unchanged; this one covers every other screen). */
+    color-scheme: dark;
+
+    --ptah-canvas:              #0f172a;
+    --ptah-surface:             #1e293b;
+    --ptah-surface-raised:      #1e293b;
+    --ptah-surface-sunken:      #0f172a;
+    --ptah-surface-hover:       #334155;
+    --ptah-menu-hover:          #334155;
+    --ptah-panel:               #1e293b;
+    --ptah-field:               #0f172a;
+    --ptah-field-muted:         #1e293b;
+    --ptah-control-ghost:       #334155;
+    --ptah-control-ghost-hover: #475569;
+
+    --ptah-line:          #334155;
+    --ptah-line-strong:   #334155;
+    --ptah-line-control:  #475569;
+    /* Same fix as the light fallback above: #475569 was 1.93:1 against the dark
+       surface, well under the 3:1 a field border needs. Matches the "grafite"
+       preset, which is the dark default. */
+    --ptah-line-field:    #6d7278;
+
+    --ptah-text-strong:    #e2e8f0;
+    --ptah-text-field:     #e2e8f0;
+    --ptah-text:           #cbd5e1;
+    --ptah-text-secondary: #cbd5e1;
+    /* Same miscalibration the light fallback had, mirrored: #94a3b8 measured
+       4.04:1 against the --ptah-surface-hover / --ptah-menu-hover of every dark
+       tone (#334155), so 12 pairs failed AA whenever a dark tone was stamped
+       WITHOUT a `data-ptah-text` scale. Invisible from inside the package for
+       the same reason — every layout stamps the scale — and reachable the same
+       way, from a host's own layout.
+       #a3b0c0 clears 4.70:1 there while staying darker than --ptah-text /
+       --ptah-text-secondary (#cbd5e1), so the scale keeps its order. */
+    --ptah-text-muted:     #a3b0c0;
+    --ptah-text-faint:     #a3b0c0;
+
+    /* Dark override of the -soft tokens above — mixed against `transparent`
+       instead of --ptah-surface, same idiom as --ptah-primary-soft-d: the chip
+       sits over a row whose own background varies (resting/hover/selected), so
+       a translucent tint blends into whichever one is behind instead of baking
+       in a single flat tone that would mismatch on hover. */
+    --ptah-success-soft: color-mix(in srgb, var(--color-success, #10b981) 24%, transparent);
+    --ptah-danger-soft:  color-mix(in srgb, var(--color-danger, #ef4444) 24%, transparent);
+    --ptah-warn-soft:    color-mix(in srgb, var(--color-warn, #f59e0b) 24%, transparent);
+
+    /* INK follows the mode (1.46.5): -strong is the readable accent text in
+       both, so in dark it is the -lite tone. Solid fills under white text use
+       --ptah-primary-deep, which does not flip. See the :root note. */
+    --ptah-primary-strong: var(--ptah-primary-lite);
+    --ptah-success-strong: var(--ptah-success-lite);
+    --ptah-danger-strong:  var(--ptah-danger-lite);
+    --ptah-warn-strong:    var(--ptah-warn-lite);
+}
+
+/* O fundo da pagina segue o tema (ptah-components.css, "html { background-color }"). */
+html { background-color: var(--ptah-canvas); color: var(--ptah-text-strong); }
+.ptah-dark { background-color: var(--ptah-canvas); color: var(--ptah-text-strong); }
+
+/* ── Tom claro ── */
+html[data-ptah-light="puro"]:not(.ptah-dark) {
+    --ptah-canvas: #ffffff;
+    --ptah-surface: #ffffff;
+    --ptah-surface-raised: #ffffff;
+    --ptah-surface-sunken: #f4f6f9;
+    --ptah-surface-hover: #f1f4f8;
+    --ptah-menu-hover: #f4f6f9;
+    --ptah-panel: #f4f6f9;
+    --ptah-field: #ffffff;
+    --ptah-field-muted: #f4f6f9;
+    --ptah-control-ghost: #e9edf3;
+    --ptah-control-ghost-hover: #dce2ea;
+    --ptah-line: #eaeef4;
+    --ptah-line-strong: #d9e0e9;
+    --ptah-line-control: #c2ccd8;
+    --ptah-line-field: #8f95a0;
+}
+
+html[data-ptah-light="papel"]:not(.ptah-dark) {
+    --ptah-canvas: #f3eee3;
+    --ptah-surface: #fffaf0;
+    --ptah-surface-raised: #fffaf0;
+    --ptah-surface-sunken: #ece5d6;
+    --ptah-surface-hover: #e8e0cf;
+    --ptah-menu-hover: #ece5d6;
+    --ptah-panel: #ece5d6;
+    --ptah-field: #fffaf0;
+    --ptah-field-muted: #f0eadd;
+    --ptah-control-ghost: #e4dcc9;
+    --ptah-control-ghost-hover: #d6ccb5;
+    --ptah-line: #e4dcc9;
+    --ptah-line-strong: #d3c9b3;
+    --ptah-line-control: #bcb098;
+    --ptah-line-field: #8c929d;
+}
+
+html[data-ptah-light="nevoa"]:not(.ptah-dark) {
+    --ptah-canvas: #eceef1;
+    --ptah-surface: #ffffff;
+    --ptah-surface-raised: #ffffff;
+    --ptah-surface-sunken: #e4e7eb;
+    --ptah-surface-hover: #e0e4e9;
+    --ptah-menu-hover: #e9ecf0;
+    --ptah-panel: #e7eaee;
+    --ptah-field: #ffffff;
+    --ptah-field-muted: #f2f4f6;
+    --ptah-control-ghost: #dfe3e8;
+    --ptah-control-ghost-hover: #cfd5dd;
+    --ptah-line: #dfe3e8;
+    --ptah-line-strong: #ccd3db;
+    --ptah-line-control: #b3bcc7;
+    --ptah-line-field: #8f95a0;
+}
+
+/* ── Tom escuro ── */
+html.ptah-dark[data-ptah-dark="carvao"] {
+    --ptah-canvas: #18181b;
+    --ptah-surface: #27272a;
+    --ptah-surface-raised: #27272a;
+    --ptah-surface-sunken: #18181b;
+    --ptah-surface-hover: #3f3f46;
+    --ptah-menu-hover: #3f3f46;
+    --ptah-panel: #27272a;
+    --ptah-field: #18181b;
+    --ptah-field-muted: #27272a;
+    --ptah-control-ghost: #3f3f46;
+    --ptah-control-ghost-hover: #52525b;
+    --ptah-line: #3f3f46;
+    --ptah-line-strong: #3f3f46;
+    --ptah-line-control: #52525b;
+    --ptah-line-field: #6c7177;
+}
+
+html.ptah-dark[data-ptah-dark="grafite"] {
+    --ptah-canvas: #0f172a;
+    --ptah-surface: #1e293b;
+    --ptah-surface-raised: #1e293b;
+    --ptah-surface-sunken: #0f172a;
+    --ptah-surface-hover: #334155;
+    --ptah-menu-hover: #334155;
+    --ptah-panel: #1e293b;
+    --ptah-field: #0f172a;
+    --ptah-field-muted: #1e293b;
+    --ptah-control-ghost: #334155;
+    --ptah-control-ghost-hover: #475569;
+    --ptah-line: #334155;
+    --ptah-line-strong: #334155;
+    --ptah-line-control: #475569;
+    --ptah-line-field: #6d7278;
+}
+
+html.ptah-dark[data-ptah-dark="meianoite"] {
+    --ptah-canvas: #080e1c;
+    --ptah-surface: #111c33;
+    --ptah-surface-raised: #111c33;
+    --ptah-surface-sunken: #080e1c;
+    --ptah-surface-hover: #243354;
+    --ptah-menu-hover: #243354;
+    --ptah-panel: #111c33;
+    --ptah-field: #080e1c;
+    --ptah-field-muted: #111c33;
+    --ptah-control-ghost: #243354;
+    --ptah-control-ghost-hover: #33456b;
+    --ptah-line: #243354;
+    --ptah-line-strong: #243354;
+    --ptah-line-control: #33456b;
+    --ptah-line-field: #63686e;
+}
+
+/* ── Cor da fonte — claro ──
+   As três escalas foram resolvidas contra o PIOR fundo de qualquer tom do
+   modo claro (ver cabeçalho da seção), então tom e cor-da-fonte são eixos
+   realmente independentes: qualquer combinação tom×escala passa >=4.5:1. */
+html[data-ptah-text="suave"]:not(.ptah-dark) {
+    --ptah-text-strong: #414348;
+    --ptah-text-field: #46494f;
+    --ptah-text: #4e5157;
+    --ptah-text-secondary: #55585f;
+    --ptah-text-muted: #5a5f65;
+    --ptah-text-faint: #5e636a;
+}
+
+html[data-ptah-text="neutra"]:not(.ptah-dark) {
+    --ptah-text-strong: #252629;
+    --ptah-text-field: #2e3034;
+    --ptah-text: #3b3d42;
+    --ptah-text-secondary: #45494e;
+    --ptah-text-muted: #4c4f55;
+    --ptah-text-faint: #4f5358;
+}
+
+html[data-ptah-text="forte"]:not(.ptah-dark) {
+    --ptah-text-strong: #141416;
+    --ptah-text-field: #1e1f22;
+    --ptah-text: #28292c;
+    --ptah-text-secondary: #323437;
+    --ptah-text-muted: #3b3d42;
+    --ptah-text-faint: #414348;
+}
+
+/* ── Cor da fonte — escuro ── */
+html.ptah-dark[data-ptah-text="suave"] {
+    --ptah-text-strong: #d6d8d9;
+    --ptah-text-field: #cdcfd1;
+    --ptah-text: #c2c4c6;
+    --ptah-text-secondary: #b8babd;
+    --ptah-text-muted: #b0b3b6;
+    --ptah-text-faint: #abadb1;
+}
+
+html.ptah-dark[data-ptah-text="neutra"] {
+    --ptah-text-strong: #e8e9ea;
+    --ptah-text-field: #e2e2e4;
+    --ptah-text: #d3d5d6;
+    --ptah-text-secondary: #c7c9cb;
+    --ptah-text-muted: #bdbfc1;
+    --ptah-text-faint: #b8babd;
+}
+
+html.ptah-dark[data-ptah-text="forte"] {
+    --ptah-text-strong: #f9fafa;
+    --ptah-text-field: #f6f7f7;
+    --ptah-text: #eceded;
+    --ptah-text-secondary: #dfe0e1;
+    --ptah-text-muted: #cfd0d2;
+    --ptah-text-faint: #c7c9cb;
+}
+
+/* ── Cor de destaque (o --color-primary de cada preset) ── */
+html[data-ptah-accent="azul"]     { --color-primary: #1d4ed8; }
+html[data-ptah-accent="violeta"]  { --color-primary: #6d28d9; }
+html[data-ptah-accent="ciano"]    { --color-primary: #0e7490; }
+html[data-ptah-accent="verde"]    { --color-primary: #047857; }
+html[data-ptah-accent="teal"]     { --color-primary: #0f766e; }
+html[data-ptah-accent="ambar"]    { --color-primary: #92400e; }
+html[data-ptah-accent="vermelho"] { --color-primary: #b91c1c; }
+html[data-ptah-accent="rosa"]     { --color-primary: #be185d; }
+html[data-ptah-accent="cinza"]    { --color-primary: #475569; }
+
+/* ── Densidade e tamanho de fonte ── */
+html[data-ptah-density="compacta"]    { --ptah-control-h: 1.75rem; --ptah-control-px: .5rem;   --ptah-control-fs: .6875rem; --ptah-row-py: .25rem;  --ptah-field-fs: .8125rem; --ptah-field-py: .5rem;   --ptah-bar-py: .5rem; }
+html[data-ptah-density="confortavel"] { --ptah-control-h: 2.25rem; --ptah-control-px: .625rem; --ptah-control-fs: .75rem;   --ptah-row-py: .625rem; --ptah-field-fs: .875rem;  --ptah-field-py: .625rem; --ptah-bar-py: .75rem; }
+html[data-ptah-density="espacosa"]    { --ptah-control-h: 2.75rem; --ptah-control-px: .875rem; --ptah-control-fs: .8125rem; --ptah-row-py: 1rem;    --ptah-field-fs: .9375rem; --ptah-field-py: .75rem;  --ptah-bar-py: 1rem; }
+html[data-ptah-fontsize="pequena"] { font-size: 87.5%; }
+html[data-ptah-fontsize="grande"]  { font-size: 112.5%; }

@@ -1,0 +1,49 @@
+[package]
+name = "laravel-rust-ptah"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license = "MIT"
+description = "Admin panel and low-code CRUD for Laravel for Rust: listing, filters, forms, permissions, dashboard, kanban, AI assistant; React and Vue (port of jonytonet/ptah)."
+repository = "https://github.com/jonytonet/laravel-rust-ptah"
+documentation = "https://github.com/jonytonet/laravel-rust-ptah#readme"
+readme = "README.md"
+keywords = ["laravel", "crud", "admin", "low-code", "inertia"]
+categories = ["web-programming", "development-tools"]
+# Tirar no lancamento (cargo publish).
+publish = false
+
+[lib]
+name = "ptah"
+
+[features]
+default = ["postgres"]
+postgres = ["laravel-rust/database-postgres"]
+
+[dependencies]
+laravel-rust = { version = "0.1", default-features = false, features = ["database", "inertia", "minijinja"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Modulo de auth (opt-in): TOTP (RFC 6238), QR em SVG, comparacoes em tempo constante.
+base64 = "0.23"
+getrandom = "0.4"
+hmac = "0.13"
+qrcode = { version = "0.15", default-features = false, features = ["std", "svg"] }
+sha1 = "0.11"
+sha2 = "0.11"
+subtle = "2"
+tracing = "0.1"
+# F2-B: a regra `regex` do formulario, a exportacao Excel (xlsx em memoria constante) e o PDF
+# desenhado a mao (pdf-writer: as fontes base do PDF, como o FPDF do ptah PHP).
+regex = "1"
+rust_xlsxwriter = { version = "0.105", default-features = false, features = ["constant_memory"] }
+pdf-writer = "0.15"
+miniz_oxide = "0.9"
+# F4-A: a importacao de planilha (XLSX/XLS pelo calamine; o CSV do Excel brasileiro em
+# Windows-1252 pelo encoding_rs) e a impressao digital do rascunho do formulario (md5, como o PHP).
+calamine = "0.39"
+encoding_rs = "0.8"
+md-5 = "0.11"
+# F5-B: o assistente de IA — a resposta do modelo em Markdown, renderizada no servidor com o HTML
+# escapado (o ChatMarkdown do PHP sobre o league/commonmark).
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }

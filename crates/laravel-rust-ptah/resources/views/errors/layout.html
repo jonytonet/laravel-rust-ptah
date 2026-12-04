@@ -1,0 +1,185 @@
+{#-
+    As paginas de erro do ptah (laravel-rust-ptah): o errors/layout do ptah PHP.
+
+    Um app usa com um arquivo por status em resources/views/errors (o
+    `ptah:install` escreve 403, 404, 419, 429, 500 e 503):
+
+        {% extends "ptah::errors.layout" %}
+
+    O Laravel passa `status` e `message`. Os blocos `glyph`, `title`, `body`,
+    `actions` e `reference` podem ser trocados no arquivo do app.
+
+    Uma pagina de erro tem que sobreviver a falha que a causou: sem JS, sem
+    CDN, sem webfont, o CSS aqui mesmo. A aparencia de quem pede (claro/escuro,
+    destaque) vem do servidor, pintada nos atributos do <html>.
+-#}
+{%- set code = status|string -%}
+{%- set heading_key = "error_403_heading" if code == "403" else "error_" ~ code ~ "_title" -%}
+{#- Um status sem texto no catalogo mostra a mensagem do Laravel ("Not Found"...). -#}
+{%- set heading = ptah_t(heading_key) -%}
+{%- set heading = message if heading == heading_key else heading -%}
+{%- set body_key = "error_" ~ code ~ "_body" -%}
+{%- set body_text = ptah_t(body_key) -%}
+{%- set body_text = "" if body_text == body_key else body_text -%}
+<!DOCTYPE html>
+<html {{ ptah_html_attributes() }}>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <title>{{ code }} · {% block page_title %}{{ heading }}{% endblock %} — {{ app_name }}</title>
+    {{ ptah_styles() }}
+    <style>
+        :root {
+            --err-canvas: #f7f7f4;
+            --err-surface: #ffffff;
+            --err-line: #e0e1dc;
+            --err-ink: #101f3b;
+            --err-ink-soft: #43536e;
+            --err-ink-faint: #6e7c93;
+            --err-accent: var(--color-primary, #14305f);
+            --err-on-accent: #ffffff;
+        }
+
+        /* O escuro salvo (classe vinda do servidor) ou, sem opiniao salva, o do sistema. */
+        html.ptah-dark {
+            --err-canvas: #071531;
+            --err-surface: #0a1b38;
+            --err-line: #1b3358;
+            --err-ink: #eaeef6;
+            --err-ink-soft: #a8b6ce;
+            --err-ink-faint: #74849f;
+            --err-accent: #e3be6e;
+            --err-on-accent: #071531;
+        }
+
+        @media (prefers-color-scheme: dark) {
+            html:not([data-ptah-mode]) {
+                --err-canvas: #071531;
+                --err-surface: #0a1b38;
+                --err-line: #1b3358;
+                --err-ink: #eaeef6;
+                --err-ink-soft: #a8b6ce;
+                --err-ink-faint: #74849f;
+                --err-accent: #e3be6e;
+                --err-on-accent: #071531;
+            }
+        }
+
+        * { box-sizing: border-box; }
+
+        html, body { height: 100%; }
+
+        html body {
+            margin: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 1.5rem;
+            background: var(--err-canvas);
+            color: var(--err-ink);
+            font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+                         "Helvetica Neue", Arial, sans-serif;
+            line-height: 1.6;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        .err { width: 100%; max-width: 34rem; text-align: center; }
+
+        .err-glyph { width: 3rem; height: 3rem; margin: 0 auto 1.25rem; color: var(--err-accent); }
+        .err-glyph svg { width: 100%; height: 100%; }
+
+        .err-code {
+            font-size: clamp(3.5rem, 14vw, 5.5rem);
+            font-weight: 800;
+            line-height: 1;
+            letter-spacing: -0.03em;
+            font-variant-numeric: tabular-nums;
+            color: var(--err-ink-soft);
+            margin: 0 0 .75rem;
+        }
+
+        .err-title {
+            font-size: clamp(1.25rem, 4vw, 1.6rem);
+            font-weight: 700;
+            line-height: 1.25;
+            text-wrap: balance;
+            color: var(--err-ink);
+            margin: 0 0 .85rem;
+        }
+
+        .err-body { font-size: .95rem; color: var(--err-ink-soft); margin: 0 auto; max-width: 42ch; text-wrap: pretty; }
+
+        .err-actions { display: flex; flex-wrap: wrap; gap: .6rem; justify-content: center; margin-top: 2rem; }
+
+        .err-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: .45rem;
+            padding: .6rem 1.15rem;
+            border-radius: 4px;
+            border: 1px solid var(--err-line);
+            background: var(--err-surface);
+            color: var(--err-ink);
+            font-size: .9rem;
+            font-weight: 600;
+            text-decoration: none;
+            cursor: pointer;
+            transition: border-color .14s, transform .14s;
+        }
+        .err-btn:hover { border-color: var(--err-accent); transform: translateY(-1px); }
+        .err-btn:focus-visible { outline: 2px solid var(--err-accent); outline-offset: 2px; }
+        .err-btn--primary { background: var(--err-accent); border-color: var(--err-accent); color: var(--err-on-accent); }
+        .err-btn svg { width: 1rem; height: 1rem; }
+
+        @media (prefers-reduced-motion: reduce) {
+            * { transition-duration: .01ms !important; }
+        }
+    </style>
+</head>
+<body>
+    <main class="err">
+        <div class="err-glyph" aria-hidden="true">{% block glyph %}
+            {%- if code == "403" -%}
+            <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+            {%- elif code == "404" -%}
+            <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M14.5 9.5l-1.8 5.2-5.2 1.8 1.8-5.2 5.2-1.8z"/></svg>
+            {%- elif code == "419" -%}
+            <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            {%- elif code == "429" -%}
+            <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+            {%- elif code == "503" -%}
+            <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/></svg>
+            {%- else -%}
+            <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M5.07 19H19a2 2 0 001.75-2.96l-6.93-12a2 2 0 00-3.5 0l-6.93 12A2 2 0 005.07 19z"/></svg>
+            {%- endif -%}
+        {% endblock %}</div>
+
+        <p class="err-code">{{ code }}</p>
+        <h1 class="err-title">{% block title %}{{ heading }}{% endblock %}</h1>
+        <p class="err-body">{% block body %}{{ body_text }}{% endblock %}</p>
+
+        <div class="err-actions">
+            {% block actions %}
+            {%- if code == "419" -%}
+            <a href="" class="err-btn err-btn--primary">
+                <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                {{ ptah_t("error_btn_reload") }}
+            </a>
+            {%- else -%}
+            <a href="{{ ptah_back() }}" class="err-btn">
+                <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
+                {{ ptah_t("error_btn_back") }}
+            </a>
+            <a href="{{ ptah_home() }}" class="err-btn err-btn--primary">
+                <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+                {{ ptah_t("error_btn_home") }}
+            </a>
+            {%- endif -%}
+            {% endblock %}
+        </div>
+
+        {% block reference %}{% endblock %}
+    </main>
+</body>
+</html>
