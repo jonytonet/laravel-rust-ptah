@@ -346,15 +346,20 @@ async fn check_row(row: &StoredConfig, write: bool, user: Option<&Value>, compan
     if screens.is_empty() {
         findings.push(f("error", format!("no registered screen reads table \"{}\" — register it in src/ptah_screens.rs (Screen::new)", row.model)));
     } else {
-        if !row.route.is_empty() {
-            findings.push(f("warning", format!("route-specific config \"{}\": the Rust engine reads only the global config (route \"\") — this one is never used", row.route)));
+        // A route config is read by the screen whose route (`Screen::config_route`, else its key)
+        // is that route; with none, it is dead weight (0.2.0: it used to warn even when read).
+        let route = row.route.trim_matches('/');
+        let reader = screens.iter().find(|s| s.route() == route);
+        if !route.is_empty() && reader.is_none() {
+            findings.push(f("warning", format!("route-specific config \"{}\": no registered screen of table \"{}\" reads it — use Screen::config_route(\"{}\") (or a screen key equal to the route)", row.route, row.model, route)));
         }
+        let screen_key = reader.map_or(&screens[0].key, |s| &s.key);
         let columns = super::table_columns(&row.model).await?;
         let history = screens.iter().any(|s| s.history);
         let hooks = screens.iter().any(|s| s.hooks.is_some());
         findings.extend(inspect(&row.model, &row.config, &columns, history, hooks).await?);
         if !columns.is_empty() {
-            if let Some(found) = render(&screens[0].key, &row.model, user, company).await {
+            if let Some(found) = render(screen_key, &row.model, user, company).await {
                 findings.push(found);
             }
             if write {

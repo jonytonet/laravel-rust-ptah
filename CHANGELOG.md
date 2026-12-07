@@ -49,6 +49,12 @@ Laravel for Rust 0.2 and computed cells (`colsMetodoCustom`).
 - Laravel for Rust 0.2 changes inherited by apps: sticky read/write connections by default
   (`DB_STICKY`), zero `Decimal`s keep their scale (`0.00`), JSON key budget tied to `LimitBody`.
 
+### Fixed
+
+- `ptah:check` warned that every route-specific config "is never used", even one a screen reads
+  through `Screen::config_route` (or a screen key equal to the route). It now warns only when no
+  registered screen of the table reads that route, and renders the check with the screen that does.
+
 ### Differences from PHP (colsMetodoCustom)
 
 - A registered Rust function instead of a class of `App\Services`; the arguments are the row's JSON
