@@ -6,7 +6,7 @@
 //! datetime, link (SafeUrl), image, truncate, number, progress, rating, color,
 //! code, filesize, duration, qrcode; os `colsHelper` legados; `colsCellStyle`
 //! (com `{{coluna}}`), `colsCellClass`, `colsCellIcon`; `contitionStyles`.
-//! `colsMetodoCustom` (uma classe PHP) nao existe no Rust: a celula mostra o valor.
+//! `colsMetodoCustom`: a funcao registrada com `PtahServiceProvider::cell_method` (o modulo `cell_method`).
 
 use serde_json::{Map, Value, json};
 
@@ -20,8 +20,15 @@ pub fn cell(col: &Col, value: &Value, row: &Map<String, Value>) -> String {
     if col.kind == "password" {
         return "••••••".into();
     }
-    if !col.text("colsMetodoCustom").is_empty() {
-        return escape(&php_string(value));
+    // colsMetodoCustom tem a prioridade maxima: a funcao que o app registrou com esse nome
+    // (`PtahServiceProvider::cell_method`), escapada salvo `colsMetodoRaw`. Sem funcao, o valor.
+    let method = col.text("colsMetodoCustom");
+    if !method.is_empty() {
+        return match crate::cell_method::call(&method, row) {
+            Some(text) if col.get("colsMetodoRaw").is_some_and(php_truthy) => text,
+            Some(text) => escape(&text),
+            None => escape(&php_string(value)),
+        };
     }
 
     let renderer = col.renderer.as_deref().unwrap_or_default();
@@ -838,5 +845,31 @@ mod tests {
         assert!(safe_url("/a") && safe_url("https://x") && safe_url("mailto:a@b") && !safe_url(" JavaScript:x") && !safe_url("data:text/html,x"));
         assert_eq!(icon_class("bx-check"), "bx bx-check");
         assert_eq!(icon_class("fas fa-tag"), "fas fa-tag");
+    }
+
+    #[test]
+    fn cols_metodo_custom_calls_the_registered_function() {
+        crate::cell_method::install_for_tests();
+        let r = row(json!({ "id": 7, "v": "a<b", "secret": null }));
+        // Escapado por padrao; o prefixo App\Services\ e o `/` nao mudam o nome.
+        let c = col(json!({ "colsNomeFisico": "v", "colsMetodoCustom": r"Fmt\upper(%v%, 'x', 2)" }));
+        assert_eq!(cell(&c, &json!("a<b"), &r), "A&lt;B|X|2");
+        let c = col(json!({ "colsNomeFisico": "v", "colsMetodoCustom": r"App/Services/Fmt\tag(%v%)" }));
+        assert_eq!(cell(&c, &json!("a<b"), &r), "&lt;b&gt;a&lt;b&lt;/b&gt;#7");
+        // colsMetodoRaw: o HTML como a funcao devolveu (opt-in).
+        let c = col(json!({ "colsNomeFisico": "v", "colsMetodoCustom": r"Fmt\tag(%v%)", "colsMetodoRaw": true }));
+        assert_eq!(cell(&c, &json!("a<b"), &r), "<b>a<b</b>#7");
+        // Coluna negada: a linha chega sem ela (strip_denied), e o argumento e "".
+        let mut denied = r.clone();
+        crate::permission::strip_denied(&mut denied, &["v".to_owned()]);
+        let c = col(json!({ "colsNomeFisico": "v", "colsMetodoCustom": r"Fmt\upper(%v%, %secret%)" }));
+        assert_eq!(cell(&c, &json!("a<b"), &denied), "|");
+        // Nao registrada, sintaxe invalida ou panico: o valor, escapado (como antes).
+        for pattern in [r"Fmt\nope(%v%)", "sem-barra(%v%)", r"Fmt\boom(%v%)"] {
+            let c = col(json!({ "colsNomeFisico": "v", "colsMetodoCustom": pattern, "colsMetodoRaw": true }));
+            assert_eq!(cell(&c, &json!("a<b"), &r), "a&lt;b", "{pattern}");
+        }
+        assert!(crate::cell_method::unregistered(r"Fmt\nope(%v%)"));
+        assert!(!crate::cell_method::unregistered(r"app\services\FMT\Upper()"));
     }
 }

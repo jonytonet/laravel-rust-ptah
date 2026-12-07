@@ -1,6 +1,6 @@
 [package]
 name = "laravel-rust-ptah"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.99"
 license = "MIT"
@@ -19,7 +19,7 @@ default = ["postgres"]
 postgres = ["laravel-rust/database-postgres"]
 
 [dependencies]
-laravel-rust = { version = "0.1", default-features = false, features = ["database", "inertia", "minijinja"] }
+laravel-rust = { version = ">=0.2, <0.3", default-features = false, features = ["database", "inertia", "minijinja"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Modulo de auth (opt-in): TOTP (RFC 6238), QR em SVG, comparacoes em tempo constante.

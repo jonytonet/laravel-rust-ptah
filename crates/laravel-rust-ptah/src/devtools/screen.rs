@@ -210,7 +210,15 @@ pub(crate) fn build(model: &str, route: &str, config: &Value) -> Value {
     put("masterDetail", count("masterDetail"));
     put("bulkActions", count("bulkActions"));
     put("notifications", (!php_empty(config.get("notifications").and_then(|n| n.get("rules")))).then(|| json!(config["notifications"]["rules"].as_array().map_or(0, Vec::len))));
-    json!({
+    // Os colsMetodoCustom sem funcao registrada: so aparecem quando ha algum.
+    let warnings: Vec<String> = data
+        .iter()
+        .filter_map(|c| {
+            let method = super::check::unregistered_method(c)?;
+            Some(format!("col \"{}\": colsMetodoCustom \"{method}\" is not registered — the cell shows the raw value", text(c.get("colsNomeFisico"))))
+        })
+        .collect();
+    let mut out = json!({
         "model": model,
         "route": route,
         "class": config.get("crud").cloned().unwrap_or_else(|| json!(model)),
@@ -225,7 +233,11 @@ pub(crate) fn build(model: &str, route: &str, config: &Value) -> Value {
         "joins": joins,
         "hooks": hooks,
         "settings": settings,
-    })
+    });
+    if !warnings.is_empty() {
+        out["warnings"] = json!(warnings);
+    }
+    out
 }
 
 /// Como a permissao da tela e conferida de verdade (`permissionNote`, 1.56.0 do PHP).
@@ -296,6 +308,7 @@ pub(crate) fn to_text(s: &Value) -> String {
     if !settings.is_empty() {
         lines.push(format!("settings: {}", settings.join("  ")));
     }
+    lines.extend(strings("warnings").iter().map(|w| format!("warning: {w}")));
     format!("{}\n", lines.join("\n"))
 }
 

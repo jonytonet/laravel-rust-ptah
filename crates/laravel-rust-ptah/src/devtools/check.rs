@@ -55,6 +55,12 @@ fn model_name(table: &str, config: &Value) -> String {
     crud.rsplit('/').next().filter(|c| !c.is_empty()).map_or_else(|| crate::config_cli::model_from_table(table), str::to_owned)
 }
 
+/// O `colsMetodoCustom` da coluna quando nenhuma funcao registrada o atende.
+pub(crate) fn unregistered_method(c: &serde_json::Map<String, Value>) -> Option<String> {
+    let method = c.get("colsMetodoCustom").filter(|v| !php_empty(Some(v))).map(scalar_text)?;
+    crate::cell_method::unregistered(&method).then_some(method)
+}
+
 /// `CrudScreenInspector::inspect`: a config contra a tabela.
 pub(crate) async fn inspect(table: &str, config: &Value, columns: &[ColumnInfo], history: bool, hooks: bool) -> laravel::Result<Vec<Finding>> {
     let mut findings = Vec::new();
@@ -92,6 +98,10 @@ pub(crate) async fn inspect(table: &str, config: &Value, columns: &[ColumnInfo],
             if !path.is_empty() && crate::relations::resolve(&mut catalog, table, &path, relations).await?.is_none() {
                 findings.push(f("error", format!("col \"{field}\": {what} \"{path}\" is not a relationship on {model}")));
             }
+        }
+        // Um colsMetodoCustom sem a funcao registrada (`PtahServiceProvider::cell_method`).
+        if let Some(method) = unregistered_method(c) {
+            findings.push(f("warning", format!("col \"{field}\": colsMetodoCustom \"{method}\" is not registered — the cell shows the raw value (register it with PtahServiceProvider::cell_method)")));
         }
         // Uma coluna que o motor deriva (relacao exibida, JOIN, agregado) nao e campo da tabela.
         let computed = !php_empty(c.get("colsMetodoCustom"))

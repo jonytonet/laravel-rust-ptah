@@ -44,6 +44,7 @@ mod write;
 mod company;
 mod bulk;
 mod catalog;
+mod cell_method;
 mod coerce;
 mod config;
 // F4-B: a tabela crud_configs + o validador; o editor visual; a CLI ptah:config*; ptah:field e
@@ -103,6 +104,7 @@ use laravel::routing::Router;
 pub use ai::{AiCommand, AiConfig, AiFuture, AiPreview, AiTool, AiToolContext};
 pub use auth::{AuthOptions, AuthUser};
 pub use bulk::{BulkActionHandler, BulkFuture};
+pub use cell_method::{CellMethod, arg_text as cell_arg_text};
 pub use dashboard::Widget;
 pub use gate::{Action, Gate, GateFuture};
 pub use hooks::{CrudHooks, HookContext, HookError, HookFuture, Record};
@@ -121,6 +123,16 @@ pub use screens::Screen;
 pub use settings::PtahConfig;
 pub use shell::layout_props;
 
+// As migracoes embutidas do crate, uma funcao por pasta (o `migrations!` do Laravel for Rust 0.2
+// e declarado no nivel do modulo); o `register` liga so as dos modulos ligados.
+laravel::db::migrations!(fn core_migrations = "database/migrations");
+laravel::db::migrations!(fn auth_migrations = "database/auth_migrations");
+laravel::db::migrations!(fn company_migrations = "database/company_migrations");
+laravel::db::migrations!(fn permission_migrations = "database/permission_migrations");
+laravel::db::migrations!(fn notification_migrations = "database/notification_migrations");
+laravel::db::migrations!(fn ai_migrations = "database/ai_migrations");
+laravel::db::migrations!(fn menu_migrations = "database/menu_migrations");
+
 #[derive(Default)]
 pub struct PtahServiceProvider {
     screens: Vec<Screen>,
@@ -131,6 +143,8 @@ pub struct PtahServiceProvider {
     menu: Vec<MenuItem>,
     /// Os handlers das acoes em massa configuradas (`bulkActions[].method`).
     bulk: Vec<(String, std::sync::Arc<dyn BulkActionHandler>)>,
+    /// As funcoes dos `colsMetodoCustom` (nome normalizado, funcao).
+    cell_methods: Vec<(String, CellMethod)>,
     /// As fontes dos searchdropdown no modo `service`.
     lookups: Vec<(String, std::sync::Arc<dyn SearchDropdownSource>)>,
     /// Os presets e as mascaras do app (`mask_preset`, `mask`).
@@ -202,6 +216,24 @@ impl PtahServiceProvider {
     #[must_use]
     pub fn bulk_handler(mut self, name: &str, handler: impl BulkActionHandler) -> Self {
         self.bulk.push((name.to_owned(), std::sync::Arc::new(handler)));
+        self
+    }
+
+    /// A funcao de um `colsMetodoCustom`, pelo nome que a config usa: a config
+    /// `"CellFormatter\dateTime(%created_at%, 'd/m/Y H:i')"` chama a registrada como
+    /// `"CellFormatter\dateTime"` (com ou sem `App\Services\`, com `/` ou `\`, sem diferenciar
+    /// maiusculas). Recebe os argumentos ja resolvidos (`%campo%` e o valor da linha) e a linha;
+    /// o texto devolvido e escapado, salvo `colsMetodoRaw: true`.
+    ///
+    /// `.cell_method("CellFormatter\\json", |args, _row| args.first().map(ptah::cell_arg_text).unwrap_or_default())`
+    #[must_use]
+    pub fn cell_method<F>(mut self, name: &str, method: F) -> Self
+    where
+        F: Fn(&[serde_json::Value], &serde_json::Map<String, serde_json::Value>) -> String + Send + Sync + 'static,
+    {
+        let key = cell_method::normalize(name);
+        self.cell_methods.retain(|(n, _)| *n != key);
+        self.cell_methods.push((key, std::sync::Arc::new(method)));
         self
     }
 
@@ -314,6 +346,7 @@ impl ServiceProvider for PtahServiceProvider {
         let pages: Vec<String> = self.screens.iter().filter_map(|s| s.page.clone()).collect();
         screens::set(self.screens.clone());
         bulk::set(self.bulk.clone());
+        cell_method::set(self.cell_methods.clone());
         sd::set(self.lookups.clone());
         mask::set(self.masks.clone());
         menu::set_declared(self.menu.clone());
@@ -324,30 +357,30 @@ impl ServiceProvider for PtahServiceProvider {
             permission::set_app_gate(gate);
         }
 
-        app.migrations().add(laravel::db::migrations!("database/migrations"));
+        app.migrations().add(core_migrations());
         let auth_routes = self.auth;
         if auth_routes.is_some() {
             // So com o auth ligado: as colunas do 2FA/foto em users e user_preferences.
-            app.migrations().add(laravel::db::migrations!("database/auth_migrations"));
+            app.migrations().add(auth_migrations());
             auth::set_options(self.auth_options.clone());
         }
         // Os modulos de empresas e permissoes (opt-in, como no PHP): as tabelas so com eles ligados.
         let modules = app.config().section::<ModulesConfig>().clone();
         if modules.company_on() {
-            app.migrations().add(laravel::db::migrations!("database/company_migrations"));
+            app.migrations().add(company_migrations());
         }
         if modules.permissions {
-            app.migrations().add(laravel::db::migrations!("database/permission_migrations"));
+            app.migrations().add(permission_migrations());
         }
         // A central de notificacoes (PTAH_MODULE_NOTIFICATIONS): a tabela so com ela ligada.
         let notifications = app.config().section::<notification::NotificationsConfig>().enabled;
         if notifications {
-            app.migrations().add(laravel::db::migrations!("database/notification_migrations"));
+            app.migrations().add(notification_migrations());
         }
         // O assistente de IA (PTAH_MODULE_AI_AGENT): as tabelas e as rotas so com ele ligado.
         let ai_on = app.config().section::<ai::AiConfig>().enabled;
         if ai_on {
-            app.migrations().add(laravel::db::migrations!("database/ai_migrations"));
+            app.migrations().add(ai_migrations());
         }
         let access_routes = self.access;
         let attachment_upload_mb = {
@@ -358,7 +391,7 @@ impl ServiceProvider for PtahServiceProvider {
         // driver `database`: o admin do menu (`/ptah-menu`) e o `ptah:menu-sync` vem com ela.
         let menu_on = modules.menu || app.config().section::<MenuConfig>().driver == "database";
         if menu_on {
-            app.migrations().add(laravel::db::migrations!("database/menu_migrations"));
+            app.migrations().add(menu_migrations());
         }
         // O documento: a aparencia salva no <html> antes do JS (as funcoes ptah_* do MiniJinja,
         // o middleware que descobre a aparencia de quem pede) e o layout das paginas de erro.
