@@ -10,8 +10,6 @@ documentation = "https://github.com/jonytonet/laravel-rust-ptah#readme"
 readme = "README.md"
 keywords = ["laravel", "crud", "admin", "low-code", "inertia"]
 categories = ["web-programming", "development-tools"]
-# Tirar no lancamento (cargo publish).
-publish = false
 
 [lib]
 name = "ptah"
