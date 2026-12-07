@@ -15,14 +15,16 @@ part of it) to Rust, who can carry their screen configs over as they are.
 - database: **PostgreSQL** (the `postgres` feature, on by default)
 - docs of the PHP package (the screen config reference): [jonytonet/ptah/docs](https://github.com/jonytonet/ptah/tree/main/docs)
 
-> **Status: beta (0.1.x).** Laravel for Rust itself is in beta (0.1.4); this crate follows it. The
+> **Status: beta (0.2.x).** Laravel for Rust itself is in beta (0.2); this crate follows it. The
 > API of the crate can change in a minor release (see [Versioning](#versioning)). The screen config
-> and the HTTP contract are the PHP package's, and they are the stable part.
+> and the HTTP contract are the PHP package's, and they are the stable part. Apps still on Laravel for
+> Rust 0.1.x use `laravel-rust-ptah = "0.1"`.
 
 ## Requirements
 
 - Rust **1.99** or newer (edition 2024; `rust-version = "1.99"`)
-- Laravel for Rust **0.1.x** (`laravel-rust = "0.1"`, tested with 0.1.4) and its CLI (`laravel`)
+- Laravel for Rust **0.2.x** (`laravel-rust = "0.2"`, tested with 0.2.0) and its CLI (`laravel`).
+  For Laravel for Rust 0.1.x, use `laravel-rust-ptah = "0.1"` (see [Versioning](#versioning))
 - PostgreSQL (column metadata is read from `information_schema`, schema `public`)
 - Node.js + npm for the front end (Vite, Inertia; React 19 or Vue 3.5)
 
@@ -34,7 +36,7 @@ laravel new my-app --rust
 cd my-app
 
 # 2. The crate
-cargo add laravel-rust-ptah        # or, in Cargo.toml: laravel-rust-ptah = "0.1"
+cargo add laravel-rust-ptah        # or, in Cargo.toml: laravel-rust-ptah = "0.2"
 ```
 
 3. Register the provider in `src/app.rs` (a package's commands only exist once its provider is
@@ -105,7 +107,8 @@ after each change; `npm run dev` rebuilds on change), and let Vite read outside 
   PHP; `hints.traitMissing` of the config editor is always `false` (no trait needed in Rust).
 - **By design (no PHP classes in Rust):** the CLI `{model}` and the editor key are the screen's
   table (a registered screen key or the PHP model name also work); hooks are code (`ptah::CrudHooks`),
-  not names in the config; there are no `$fillable`/accessors (the engine writes every real form
+  not names in the config; `colsMetodoCustom` calls a function the app registers under the config's
+  name (`cell_method`); there are no `$fillable`/accessors (the engine writes every real form
   column; `colsGravar` absent = written); relations are resolved from the database, not from models.
 - Details per area are in the sections below ("Differences from PHP") and in the
   [CHANGELOG](https://github.com/jonytonet/laravel-rust-ptah/blob/main/CHANGELOG.md).
@@ -204,6 +207,8 @@ providers.add(
   (PHP's `PtahMask::preset`/`define`): `0` digit, `A` letter, `*` either; what is stored: `digits`,
   `alnum`, `upper`, `lower`, `trim`, `decimal`, `raw`. No preset is on by default, as in PHP.
 - `.lookup_source("Name", S)` (`ptah::SearchDropdownSource`): a searchdropdown in `service` mode.
+- `.cell_method("CellFormatter\\dateTime", f)`: the function behind a `colsMetodoCustom` (see
+  [Computed cells](#computed-cells-colsmetodocustom)).
 - `AuthOptions`: `home(..)` (default `/dashboard`), `remember_me(bool)`, `two_factor(bool)`,
   `session_protection(bool)` (all `true`), `profile_photo_disk(..)` (`public`), `dashboard(url)`
   (use the app's own dashboard), `locale(..)` (over `PTAH_LOCALE`; prefer the env).
@@ -252,6 +257,8 @@ The listing engine reads the same `crud_configs` keys as PHP and answers the sam
   progress, rating, color, code, filesize, duration, qrcode, the legacy `colsHelper`, `colsCellStyle`
   (with `{{column}}`), `colsCellClass`, `colsCellIcon`, `contitionStyles` (rows and cards; the front
   end picks a readable text colour and the `--pc-row-ink` of the row's buttons), `configLinkLinha`.
+- **Computed cells** (`colsMetodoCustom`): a function of the app (see
+  [below](#computed-cells-colsmetodocustom)).
 - **Totals** (`totalizadores`), **group breaks** (`groupBreak`, `groupBreakPeriod`) with subtotals,
   **`groupBy`** + `groupByAggregates`.
 - **Row actions** (`colsTipo: action`: link, javascript, livewire → `action`, `%id%`/`%field%`,
@@ -262,6 +269,70 @@ The listing engine reads the same `crud_configs` keys as PHP and answers the sam
   columns (visible, order, widths), view mode, density, page size, page, sort, search history, saved
   filters; `restore=1` reopens where the user left off, `remember=1` saves what the request applied.
   Screens of the same table share them (as PHP's `crud.{Model}`).
+
+### Computed cells (`colsMetodoCustom`)
+
+In ptah PHP, `"colsMetodoCustom": "CellFormatter\\dateTime(%created_at%, 'd/m/Y H:i')"` calls
+`App\Services\CellFormatter::dateTime()`. Rust has no class to call by name, so the app registers a
+function under the **same name** and the config carries over unchanged:
+
+```rust
+use laravel::time::civil::DateTime;
+use serde_json::{Map, Value};
+
+/// `CellFormatter\dateTime(%created_at%, 'd/m/Y H:i')`: stored in UTC, shown in Brasília time.
+fn date_time(args: &[Value], _row: &Map<String, Value>) -> String {
+    let text = args.first().map(ptah::cell_arg_text).unwrap_or_default();
+    if text.is_empty() {
+        return String::new();
+    }
+    // The row holds the database text: "2026-10-01T12:00:00" (timestamp) or with a trailing "Z".
+    let Ok(dt) = text.trim_end_matches('Z').replacen(' ', "T", 1).parse::<DateTime>() else { return text };
+    let Ok(local) = dt.in_tz("UTC").and_then(|utc| utc.in_tz("America/Sao_Paulo")) else { return text };
+    // The PHP format 'd/m/Y H:i' (2nd argument) mapped to strftime; one fixed format also works.
+    let format = args.get(1).map(ptah::cell_arg_text).unwrap_or_else(|| "d/m/Y H:i".into());
+    let strftime: String = format.chars().map(|c| match c {
+        'd' => "%d".into(), 'm' => "%m".into(), 'Y' => "%Y".into(), 'H' => "%H".into(),
+        'i' => "%M".into(), 's' => "%S".into(), '%' => "%%".into(), other => other.to_string(),
+    }).collect();
+    local.strftime(&strftime).to_string()
+}
+
+/// `CellFormatter\json(%payload%)`: a JSON object as "key: value, key: value".
+fn json(args: &[Value], _row: &Map<String, Value>) -> String {
+    let raw = args.first().cloned().unwrap_or(Value::Null);
+    let value = match &raw {
+        Value::String(s) => serde_json::from_str(s).unwrap_or(raw.clone()),
+        _ => raw.clone(),
+    };
+    match value {
+        Value::Object(o) => o.iter().map(|(k, v)| format!("{k}: {}", ptah::cell_arg_text(v))).collect::<Vec<_>>().join(", "),
+        other => ptah::cell_arg_text(&other),
+    }
+}
+
+PtahServiceProvider::new()
+    .cell_method("CellFormatter\\dateTime", date_time)
+    .cell_method("CellFormatter\\json", json)
+```
+
+- **The name**: `"CellFormatter\\dateTime"`, `"App\\Services\\CellFormatter\\dateTime"` and
+  `"CellFormatter/dateTime"` are the same; case does not matter (as PHP classes and methods).
+- **The arguments** are parsed exactly as PHP's `resolveCustomMethod` (`str_getcsv`, then per token):
+  `%field%` is the row's value (`""` when null, missing, or a column the user may not see), `'text'`
+  and `"text"` are literals (a comma inside single quotes splits, as in PHP; use `"a, b"`), a number
+  becomes a number (`3`, `-2.5`, `1e3`), anything else is the token's text. Each argument is a
+  `serde_json::Value`; `ptah::cell_arg_text` gives PHP's `(string)` (null/false → `""`, true → `"1"`).
+  The second parameter is the whole row (the screen's columns, as the database returns them).
+- **The result** is escaped; `"colsMetodoRaw": true` keeps it as HTML (opt-in: escape what comes
+  from the row yourself). It wins over every other cell key, in the listing, the group-break heading
+  and print; the column is not sortable (as in PHP).
+- **Not registered** (or a function that panics): the cell shows the value, as before; `ptah:check`
+  and `ptah:screen` warn: `colsMetodoCustom "X" is not registered`.
+- Differences from PHP: a date argument is the database text, not a Carbon (convert it as above);
+  `%relation.field%` only reads nested JSON in the row (no Eloquent relations); an unregistered
+  method shows the value escaped once (PHP escapes it twice). As in PHP, the Excel/PDF files and the
+  kanban/calendar cards use the stored value; print uses the method.
 
 ## Form
 
@@ -343,7 +414,8 @@ All through the screen config (the PHP JSON) and the same API endpoints; `schema
   nothing in one transaction; select label → value, searchdropdown name → id within the company.
 - **Real time** (`broadcast`): `schema.broadcast` describes the Echo listener; the app calls
   `ptah::screen_changed(&request, "screen")`; `ptah::crud_channels(channel)` authorizes the default
-  private channels.
+  private channels. In production it needs a WebSocket server: see
+  [Real time in production](#real-time-in-production).
 
 ## Config editor, CLI, dashboard and menu
 
@@ -441,9 +513,53 @@ ptah::notify_all(ptah::Notification::new("Maintenance at 10pm"), None, true).awa
   created/updated/deleted, audience user/role/staff, `%column%` placeholders, `notifySelf`; one
   `ptah.notification` job per rule — **run a worker** or set `PTAH_NOTIFICATIONS_QUEUE_CONNECTION=sync`.
 - **Real time** (`PTAH_NOTIFICATIONS_BROADCAST=true`): `ptah.notification.created` on the private
-  channel `ptah.notifications.{userId}` (Reverb + Echo in the app); polling keeps working without them.
+  channel `ptah.notifications.{userId}` (Reverb + Echo in the app); see
+  [Real time in production](#real-time-in-production). The bell's polling (`PTAH_NOTIFICATIONS_POLL`)
+  keeps working without it, but it is a fallback, not the recommended setup.
 - **Retention**: `laravel ptah:notification-prune [--days=30] [--chunk=] [--dry-run]` deletes READ
   notifications older than the window (a Rust addition; PHP only has `purgeRead()`).
+
+## Real time in production
+
+Screen broadcasts (`broadcast` in the config + `ptah::screen_changed`) and the notification bell
+(`PTAH_NOTIFICATIONS_BROADCAST=true`) need a **production WebSocket server**. Polling is not the
+answer: it multiplies requests per open tab and still lags.
+
+How it flows: the app publishes with `BROADCAST_CONNECTION=reverb` (the Pusher protocol, over
+Reverb's HTTP API); ptah's events are delivered **through the queue**, so a worker is mandatory; the
+browser listens with Laravel Echo + `pusher-js`; private channels are authorized by the app itself at
+`POST /broadcasting/auth` (`ptah::crud_channels`, the bell's `ptah.notifications.{userId}`).
+
+`laravel reverb:start` (the `reverb` feature of `laravel-rust`) is **for development only**: one
+process, connections and channel state in memory, no horizontal scaling. For production, in this
+order:
+
+1. **Managed Reverb on [Laravel Cloud](https://laravel.com/cloud)** — the official path: TLS and
+   scaling are handled; point the `REVERB_*` variables at the cluster and do not run `reverb:start`.
+2. **Self-hosted Laravel Reverb** as an isolated service (a container or a systemd unit), scaled
+   horizontally with Redis, with no business logic in it: the Rust app only publishes and authorizes
+   private channels at its own `/broadcasting/auth`.
+3. **Another Pusher-protocol server** (for example Soketi) — check that it is still maintained.
+
+Variables (the app's `.env`):
+
+| Variable | What it is |
+| --- | --- |
+| `BROADCAST_CONNECTION` | `reverb` (unset = `discard`: nothing is published) |
+| `REVERB_APP_ID` / `REVERB_APP_KEY` / `REVERB_APP_SECRET` | The application's credentials; the secret never leaves the server, the browser gets the key (`VITE_REVERB_APP_KEY`) |
+| `REVERB_HOST` / `REVERB_PORT` / `REVERB_SCHEME` | Where the app publishes and the browser connects (`https` → `wss://`); also `VITE_REVERB_HOST`/`_PORT`/`_SCHEME` |
+| `REVERB_SERVER_HOST` / `REVERB_SERVER_PORT` | Only for the local `reverb:start` (the address it binds to) |
+| `BROADCAST_QUEUE_CONNECTION` / `BROADCAST_QUEUE` | Optional: a dedicated queue for broadcasts |
+
+Checklist:
+
+- A queue worker running (`laravel queue:work`, supervised) — without it nothing reaches the browser.
+- `POST /broadcasting/auth` answers 200 for a user who may listen and **403** for one who may not
+  (try another user's `ptah.notifications.{id}`).
+- TLS end to end: `REVERB_SCHEME=https` (the page is HTTPS, so the socket must be `wss://`).
+- Echo reconnects after a drop (`pusher-js` does it by itself; make sure a proxy or load balancer
+  allows long-lived WebSocket connections and does not cut idle ones before the ping interval).
+- `ptah:check` warns about a screen broadcasting on a **public** channel; prefer `private`.
 
 ## System settings
 
@@ -656,7 +772,7 @@ The Laravel for Rust 0.1.4 skeleton is React only (there is no Vue starter). `la
 ## Known limitations (vs. ptah PHP)
 
 - PostgreSQL only (no MySQL/SQLite yet); no Bootstrap CSS option; React and Vue only (no Blade/Livewire).
-- Listing: `colsMetodoCustom` (a PHP class: the cell shows the value); preferences need a logged-in user.
+- Listing: preferences need a logged-in user.
 - Form: hooks named in the config (`@Class::method`) — use `Screen::hooks`.
 - Queued export: the worker cannot call the app's `Gate` (it needs the request); it checks the screen
   and config, and the gate is checked on request and on download.
@@ -679,12 +795,17 @@ The Laravel for Rust 0.1.4 skeleton is React only (there is no Vue starter). `la
 
 ## Versioning
 
-- **0.1.x** — bug fixes and parity fixes with ptah PHP; no breaking change on purpose.
-- **0.2.0** — new features that change the crate's API, a breaking change, or the move to Laravel
-  for Rust 0.2.
+- **0.1.x** — Laravel for Rust 0.1.x; bug fixes and parity fixes with ptah PHP.
+- **0.2.x** — Laravel for Rust 0.2.x (`laravel-rust = ">=0.2, <0.3"`) and `colsMetodoCustom`. Laravel
+  for Rust 0.2 changed `laravel::db::migrations!` in a way no single crate version can build on both,
+  so 0.1.x stays for apps on Laravel for Rust 0.1.
 - **1.0** — when Laravel for Rust leaves beta.
 
-Depend on `laravel-rust-ptah = "0.1"` (not an exact `=0.1.0`: `ptah:upgrade-check` warns about it).
+Depend on `laravel-rust-ptah = "0.2"` (not an exact `=0.2.0`: `ptah:upgrade-check` warns about it).
+**From 0.1:** set `laravel-rust = "0.2"` and `laravel-rust-ptah = "0.2"`, follow Laravel for Rust's
+upgrade guide (`docs/upgrade.md` of the `laravel-rust` crate: in `src/app.rs`,
+`laravel::db::migrations!(fn migrations = "database/migrations");` at module level and
+`.with_migrations(migrations())`), then `cargo update`.
 After updating, run `laravel ptah:install` (it refreshes the generated files you did not edit),
 `laravel migrate` and `laravel ptah:upgrade-check`.
 

@@ -11,6 +11,53 @@ Rust leaves beta.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-07
+
+Laravel for Rust 0.2 and computed cells (`colsMetodoCustom`).
+
+### Upgrading from 0.1
+
+- **Requires Laravel for Rust 0.2** (`laravel-rust = ">=0.2, <0.3"`). Laravel for Rust 0.2 moved
+  `laravel::db::migrations!` to a module-level declaration and rejects the 0.1 form, and 0.1 does
+  not accept the new one, so no single version of this crate builds on both. Apps still on Laravel
+  for Rust 0.1.x stay on `laravel-rust-ptah = "0.1"`.
+- In your app: set `laravel-rust = "0.2"` (keep your features) and `laravel-rust-ptah = "0.2"`, then
+  follow Laravel for Rust's upgrade guide (`docs/upgrade.md` of the `laravel-rust` crate) — in
+  `src/app.rs`, `laravel::db::migrations!(fn migrations = "database/migrations");` at module level and
+  `.with_migrations(migrations())`. Then `cargo update`, `laravel migrate`, `laravel ptah:upgrade-check`.
+- No change to the screen config, the HTTP contract or `@ptah-ui/kit`.
+
+### Added
+
+- **`colsMetodoCustom`**: `PtahServiceProvider::cell_method(name, fn)` registers the function a
+  config's `"Path\Class\method(%field%, 'literal', 3)"` calls, under the same name, so a config
+  imported from ptah PHP works unchanged (with or without `App\Services\`, `/` or `\`, any case).
+  The arguments are parsed exactly as PHP's `resolveCustomMethod` (`str_getcsv`, `%field%` = the row's
+  value or `""` when null, missing or denied, quoted literals, numbers); the result is escaped unless
+  `colsMetodoRaw: true`, and it has the highest priority in the cell, the group-break heading and
+  print. The column stays unsortable, as in PHP. An unregistered name keeps the old behaviour (the
+  value) and `ptah:check` / `ptah:screen` warn about it. `ptah::cell_arg_text` gives an argument's
+  PHP `(string)`; `ptah::CellMethod` is the stored function type.
+- README: "Real time in production" — screen broadcasts and the notification bell need a production
+  WebSocket server (managed Reverb on Laravel Cloud, self-hosted Laravel Reverb, or another
+  Pusher-protocol server), a queue worker and `/broadcasting/auth`; polling is a fallback, not the
+  recommended setup.
+
+### Changed
+
+- The crate's embedded migrations use the module-level `migrations!` of Laravel for Rust 0.2.
+- Laravel for Rust 0.2 changes inherited by apps: sticky read/write connections by default
+  (`DB_STICKY`), zero `Decimal`s keep their scale (`0.00`), JSON key budget tied to `LimitBody`.
+
+### Differences from PHP (colsMetodoCustom)
+
+- A registered Rust function instead of a class of `App\Services`; the arguments are the row's JSON
+  values (a date is the database text, not a Carbon; `%relation.field%` only reads nested JSON in the
+  row — there are no Eloquent relations).
+- An unregistered or failing (panicking) function shows the value escaped once; PHP escapes it twice
+  (`&` shows as `&amp;`).
+- As in PHP, the Excel/PDF files and the kanban/calendar cards use the stored value, not the method.
+
 ## [0.1.0] - 2026-12-03
 
 First public release: a port of [jonytonet/ptah](https://github.com/jonytonet/ptah) (Laravel PHP) to
@@ -170,5 +217,6 @@ parity rounds with ptah PHP, a UI and contrast review, a language audit and the 
 to the npm package `@ptah-ui/kit` (an app on the old local `@ptah/ui` is updated by `ptah:install`
 and flagged by `ptah:upgrade-check`).
 
-[Unreleased]: https://github.com/jonytonet/laravel-rust-ptah/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/jonytonet/laravel-rust-ptah/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/jonytonet/laravel-rust-ptah/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/jonytonet/laravel-rust-ptah/releases/tag/v0.1.0
