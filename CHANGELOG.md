@@ -11,6 +11,8 @@ Rust leaves beta.
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-08
+
 Found while porting a real app (44 screens) from ptah PHP and comparing both sides on the same
 PostgreSQL database.
 
