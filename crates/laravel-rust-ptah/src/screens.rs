@@ -37,6 +37,12 @@ pub struct Screen {
     /// Qual config da tela ler (`crud_configs.route`): o `->configRoute()` do `CrudScreen` do PHP.
     /// Sem ela, a chave da tela; a config da rota cai na global (`route = ''`) quando nao existe.
     pub(crate) config_route: Option<String>,
+    /// Colunas que nunca saem do servidor (o `$hidden` do model no PHP): `.hidden(&["secret"])`.
+    pub(crate) hidden: Vec<String>,
+    /// Campos `colsTipo: password` gravados como vieram, sem hash: `.password_without_hash("secret")`.
+    pub(crate) unhashed: Vec<String>,
+    /// A pagina Inertia que desenha a tela (padrao `Ptah/Crud`): `.component("Hub/Agents")`.
+    pub(crate) component: Option<String>,
 }
 
 impl Screen {
@@ -54,6 +60,9 @@ impl Screen {
             attachments: false,
             locked: Vec::new(),
             config_route: None,
+            hidden: Vec::new(),
+            unhashed: Vec::new(),
+            component: None,
         }
     }
 
@@ -127,6 +136,35 @@ impl Screen {
         self.gate = Some(Arc::new(gate));
         self
     }
+
+    /// Colunas que nunca saem do servidor, como o `$hidden` do model no PHP: fora da listagem, dos
+    /// filtros, da busca, da ordenacao, da exportacao, das preferencias, dos placeholders e do
+    /// historico. No formulario o campo abre vazio, e vazio ao gravar mantem o valor atual (um
+    /// segredo que se troca, nunca se le). Vale para a TABELA: toda tela dela esconde a coluna.
+    /// `password`, `remember_token` e `two_factor_*` ja sao escondidas sempre.
+    #[must_use]
+    pub fn hidden(mut self, columns: &[&str]) -> Self {
+        self.hidden.extend(columns.iter().map(|c| (*c).to_owned()));
+        self
+    }
+
+    /// Um campo `colsTipo: password` desta tela vai aos hooks como foi digitado, sem o hash
+    /// (bcrypt) que o motor aplica antes de gravar, como no PHP. Para um segredo que o app precisa
+    /// ler de volta (uma chave de API): o hook `before_create`/`before_update` cifra o valor. Sem
+    /// um hook que cifre, o valor e gravado como veio.
+    #[must_use]
+    pub fn password_without_hash(mut self, field: &str) -> Self {
+        self.unhashed.push(field.to_owned());
+        self
+    }
+
+    /// A pagina Inertia que desenha esta tela, no lugar de `Ptah/Crud` (o mapa `pages` do
+    /// `ptah-app` no PHP): `.component("Hub/Agents")`. Recebe as mesmas props (`screen`, ...).
+    #[must_use]
+    pub fn component(mut self, name: &str) -> Self {
+        self.component = Some(name.trim().to_owned()).filter(|n| !n.is_empty());
+        self
+    }
 }
 
 static SCREENS: OnceLock<Vec<Screen>> = OnceLock::new();
@@ -158,6 +196,19 @@ pub(crate) fn find(key: &str) -> Option<Screen> {
 /// A tabela grava historico: alguma tela registrada dela pediu `.history()`.
 pub(crate) fn records_history(table: &str) -> bool {
     SCREENS.get().is_some_and(|list| list.iter().any(|s| s.table == table && s.history))
+}
+
+/// As colunas escondidas da tabela (`Screen::hidden`) por qualquer tela registrada dela.
+pub(crate) fn hidden_columns(table: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for s in SCREENS.get().into_iter().flatten().filter(|s| s.table == table) {
+        for c in &s.hidden {
+            if !out.contains(c) {
+                out.push(c.clone());
+            }
+        }
+    }
+    out
 }
 
 /// A tabela aceita anexos: alguma tela registrada dela pediu `.attachments()`.

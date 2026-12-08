@@ -342,9 +342,10 @@ impl Runtime {
 }
 
 /// `importFormCols`: exatamente os campos gravaveis do formulario (`getFormCols`: sem os somente
-/// leitura), sem imagem e sem os negados.
+/// leitura), sem imagem e sem os negados. Nem senha nem coluna escondida (`Screen::hidden`): a
+/// planilha gravaria o texto como veio, sem o hash nem o hook que cifra.
 pub(crate) fn form_cols(cfg: &ScreenConfig) -> Vec<&Col> {
-    cfg.form().filter(|c| c.editable && c.kind != "image" && !cfg.denied.contains(&c.field)).collect()
+    cfg.form().filter(|c| c.saved() && c.kind != "image" && !cfg.denied.contains(&c.field) && !cfg.write_only(c)).collect()
 }
 
 fn fields(cfg: &ScreenConfig) -> Vec<Value> {

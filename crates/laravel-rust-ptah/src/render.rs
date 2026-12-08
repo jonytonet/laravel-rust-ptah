@@ -210,7 +210,7 @@ fn link(col: &Col, value: &Value, row: &Map<String, Value>) -> String {
 fn placeholders(template: &str, value: &Value, row: &Map<String, Value>) -> String {
     let mut out = template.replace("%value%", &scalar_text(value));
     for (key, v) in row {
-        if ScreenConfig::is_hidden(key) {
+        if crate::config::HIDDEN.contains(&key.as_str()) {
             continue;
         }
         out = out.replace(&format!("%{key}%"), &scalar_text(v));
@@ -501,7 +501,7 @@ pub fn row_actions(actions: &[&Map<String, Value>], row: &Map<String, Value>) ->
         if kind == "link" {
             // %coluna% so num link, codificado; nunca um atributo escondido.
             value = replace_fields(&value, |name| {
-                if ScreenConfig::is_hidden(name) {
+                if crate::config::HIDDEN.contains(&name) {
                     return String::new();
                 }
                 match row.get(name) {

@@ -625,6 +625,7 @@ async fn latest(w: &Map<String, Value>, company: i64) -> Out<Map<String, Value>>
         .unwrap_or_default()
         .into_iter()
         .filter(|c| is_safe(c) && !HIDDEN.contains(&c.as_str()))
+        .filter(|c| !crate::screens::hidden_columns(&src.table).contains(c))
         .collect();
     if columns.is_empty() {
         return Err(Fail::Def("A latest widget needs \"columns\".".into()));

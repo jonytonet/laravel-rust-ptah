@@ -64,7 +64,7 @@ pub(crate) async fn can_ability(screen: &Screen, request: &Request, ability: &st
 /// 403 quando a acao nao e permitida.
 pub(crate) async fn authorize(screen: &Screen, request: &Request, action: Action) -> laravel::Result<()> {
     if !can(screen, request, action).await? {
-        laravel::abort!(403);
+        return Err(laravel::abort_with(403, crate::lang::t("crud_permission_denied")));
     }
     Ok(())
 }

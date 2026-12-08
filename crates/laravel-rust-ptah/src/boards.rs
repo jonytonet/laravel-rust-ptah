@@ -111,12 +111,12 @@ pub(crate) fn kanban_targets(cfg: &ScreenConfig) -> Map<String, Value> {
 pub(crate) fn card(cfg: &ScreenConfig, section_name: &str, row: &Map<String, Value>) -> Value {
     let mut fields: Vec<String> = Vec::new();
     let title = text_of(cfg, section_name, "title");
-    if !title.is_empty() && !cfg.denied.contains(&title) && !HIDDEN.contains(&title.as_str()) {
+    if !title.is_empty() && !cfg.denied.contains(&title) && !cfg.is_hidden(&title) {
         fields.push(title);
     }
     for c in &cfg.cols {
         let f = &c.field;
-        if f.is_empty() || f == "id" || f.contains('.') || c.kind == "action" || cfg.denied.contains(f) || HIDDEN.contains(&f.as_str()) || fields.contains(f) || !["text", "textarea", "email", ""].contains(&c.kind.as_str()) {
+        if f.is_empty() || f == "id" || f.contains('.') || c.kind == "action" || cfg.denied.contains(f) || cfg.is_hidden(f) || fields.contains(f) || !["text", "textarea", "email", ""].contains(&c.kind.as_str()) {
             continue;
         }
         fields.push(f.clone());

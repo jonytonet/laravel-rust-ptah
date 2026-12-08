@@ -120,12 +120,20 @@ async fn insert(table: &str, id: &Value, event: &str, changes: Map<String, Value
 
 /// Criado: os campos gravados (o `getAttributes()` do model recem-criado).
 pub(crate) async fn created(table: &str, id: &Value, after: &Map<String, Value>, request: Option<&Request>) {
-    write(table, id, "created", diff(&Map::new(), after), request).await;
+    write(table, id, "created", without_hidden(table, diff(&Map::new(), after)), request).await;
+}
+
+/// Sem as colunas escondidas da tabela (`Screen::hidden`, o `$hidden` do model).
+fn without_hidden(table: &str, mut changes: Map<String, Value>) -> Map<String, Value> {
+    for field in crate::screens::hidden_columns(table) {
+        changes.remove(&field);
+    }
+    changes
 }
 
 /// Editado: so com alguma mudanca que entra no historico.
 pub(crate) async fn updated(table: &str, id: &Value, before: &Map<String, Value>, after: &Map<String, Value>, request: Option<&Request>) {
-    let changes = diff(before, after);
+    let changes = without_hidden(table, diff(before, after));
     if !changes.is_empty() {
         write(table, id, "updated", changes, request).await;
     }
@@ -196,7 +204,7 @@ fn display(v: &Value, c: &Col) -> String {
 
 /// As colunas desta tela (sem acoes, sem as negadas a esta pessoa): o que o historico pode listar.
 fn shown_columns(cfg: &ScreenConfig) -> Vec<&Col> {
-    cfg.cols.iter().filter(|c| !c.field.is_empty() && c.kind != "action" && !cfg.denied.contains(&c.field)).collect()
+    cfg.cols.iter().filter(|c| !c.field.is_empty() && c.kind != "action" && !cfg.denied.contains(&c.field) && !cfg.is_hidden(&c.field)).collect()
 }
 
 /// "guard:id" => nome: a tabela `users` (`name`, senao `email`, senao `#id`).

@@ -16,7 +16,9 @@ pub async fn show(request: Request) -> laravel::Result<Page> {
 
     // A prop `ptah`: o layout (menu, usuario, barra do topo) — veja shell::layout_props.
     let ptah = crate::shell::layout_props(&request).await?;
-    Ok(inertia::render("Ptah/Crud", props! { screen => screen.key, title => title, ptah => ptah, locale => crate::lang::current().code() }))
+    // `Screen::component`: a pagina propria do app para esta tela (o mapa `pages` do PHP).
+    let component = screen.component.clone().unwrap_or_else(|| "Ptah/Crud".to_owned());
+    Ok(inertia::render(&component, props! { screen => screen.key, title => title, ptah => ptah, locale => crate::lang::current().code() }))
 }
 
 /// As paginas de administracao (os modulos de empresas e permissoes): o caminho do PHP e a

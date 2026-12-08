@@ -18,7 +18,7 @@ use laravel::prelude::*;
 use md5::Digest;
 use serde_json::{Map, Value, json};
 
-use crate::config::{HIDDEN, ScreenConfig, scalar_text};
+use crate::config::{ScreenConfig, scalar_text};
 use crate::lang::t;
 use crate::runtime::Runtime;
 
@@ -38,8 +38,8 @@ pub(crate) fn fields(cfg: &ScreenConfig) -> Vec<String> {
         Some(other) => vec![scalar_text(other)],
     };
     cfg.form()
-        .filter(|c| c.editable && !matches!(c.kind.as_str(), "password" | "image" | "upload" | "file"))
-        .filter(|c| !excluded.contains(&c.field) && !cfg.denied.contains(&c.field) && !HIDDEN.contains(&c.field.as_str()) && !c.field.contains("password"))
+        .filter(|c| c.saved() && !matches!(c.kind.as_str(), "password" | "image" | "upload" | "file"))
+        .filter(|c| !excluded.contains(&c.field) && !cfg.denied.contains(&c.field) && !cfg.is_hidden(&c.field) && !c.field.contains("password"))
         .map(|c| c.field.clone())
         .collect()
 }

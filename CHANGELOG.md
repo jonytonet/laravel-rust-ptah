@@ -11,6 +11,38 @@ Rust leaves beta.
 
 ## [Unreleased]
 
+Found while porting a real app (44 screens) from ptah PHP and comparing both sides on the same
+PostgreSQL database.
+
+### Security
+
+- **A secret column reached the browser.** Only the fixed list (`password`, `remember_token`,
+  `two_factor_*`) was hidden, and a `colsTipo: password` field opened with its stored value — an
+  encrypted API key came back in `GET .../record/{id}`. Now:
+  - `Screen::hidden(&["secret"])` is PHP's model `$hidden` for the table: out of the listing, filters,
+    search, sort, export, preferences, placeholders, kanban cards, dashboard widgets and history; in the
+    form it opens empty and is write-only.
+  - `colsTipo: password` behaves as in PHP (1.48.0): opens empty, empty on an edit keeps the current
+    value, a typed value is stored as a bcrypt hash before the hooks. It was stored as typed.
+    `Screen::password_without_hash("field")` keeps the typed value for a hook that encrypts it
+    (**apps that encrypt a password field in a hook must add it**).
+  - The listing's `value` of a password cell is `null` (the `html` was already `••••••`).
+  - Import skips password and hidden columns (a sheet would store them as typed).
+
+### Fixed
+
+- **`colsReadonly` fields with `colsGravar: false` were missing from the form** (read-only screens
+  opened empty). The form shows what PHP's `getFormViewCols` shows: the editable fields plus the
+  `colsReadonly` ones, with `readonly: true`, never saved. `colsEditableForm: false` now removes the
+  field, as PHP (it was shown read-only). The form's subtitle follows ("Fields with * are required").
+- **A 403 on the CRUD API said "Forbidden"**: it now carries ptah's message
+  (`crud_permission_denied`, "You do not have permission to perform this action."), as PHP.
+
+### Added
+
+- `Screen::component("Hub/Agents")`: the app's own Inertia page for a screen instead of `Ptah/Crud`
+  (PHP's `pages` map), with the same props.
+
 ## [0.2.0] - 2026-12-07
 
 Laravel for Rust 0.2 and computed cells (`colsMetodoCustom`).

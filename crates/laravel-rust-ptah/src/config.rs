@@ -57,9 +57,16 @@ impl Col {
         TEXT_TYPES.contains(&self.data_type.as_str())
     }
 
-    /// Entra no formulario de criar/editar.
+    /// Aparece no formulario de criar/editar (`getFormViewCols` do PHP): as editaveis (`colsGravar`
+    /// e `colsEditableForm`) e as `colsReadonly`, mesmo com `colsGravar: false` — mostradas, nunca
+    /// gravadas (`saved`).
     pub fn in_form(&self) -> bool {
-        self.real && self.writable && !AUTOMATIC.contains(&self.field.as_str())
+        self.real && !AUTOMATIC.contains(&self.field.as_str()) && (is_true(self.get("colsReadonly")) || (self.writable && self.editable))
+    }
+
+    /// O formulario grava este campo (`getFormCols` do PHP).
+    pub fn saved(&self) -> bool {
+        self.in_form() && self.writable && self.editable
     }
 
     pub fn get(&self, key: &str) -> Option<&Value> {
@@ -130,6 +137,10 @@ pub struct ScreenConfig {
     /// As colunas negadas a esta pessoa (`colsPermission`, o modulo de permissoes): ja fora de
     /// `cols`; a lista fica para o que le campos por nome (ordem, data rapida, agregados, linhas).
     pub denied: Vec<String>,
+    /// As colunas escondidas desta tabela alem das de sempre (`Screen::hidden`).
+    pub hidden: Vec<String>,
+    /// Os campos `password` gravados sem hash (`Screen::password_without_hash`).
+    pub unhashed: Vec<String>,
 }
 
 impl ScreenConfig {
@@ -172,8 +183,15 @@ impl ScreenConfig {
         self.cols.iter().find(|c| c.field == field)
     }
 
-    pub fn is_hidden(field: &str) -> bool {
-        HIDDEN.contains(&field)
+    /// Um atributo que nunca sai do servidor: os de sempre (`HIDDEN`) e os da tabela (`Screen::hidden`).
+    pub fn is_hidden(&self, field: &str) -> bool {
+        HIDDEN.contains(&field) || self.hidden.iter().any(|h| h == field)
+    }
+
+    /// O campo so se escreve: abre vazio no formulario, e vazio ao gravar mantem o valor atual
+    /// (`colsTipo: password` e as colunas escondidas).
+    pub fn write_only(&self, c: &Col) -> bool {
+        c.kind == "password" || self.is_hidden(&c.field)
     }
 
     /// Uma chave de topo da config.
@@ -355,6 +373,16 @@ pub fn build(screen: &Screen, columns: &[(String, String, String)], stored: Valu
         defaults: Vec::new(),
         default_values: Vec::new(),
         denied: Vec::new(),
+        hidden: {
+            let mut hidden = screen.hidden.clone();
+            for c in crate::screens::hidden_columns(&screen.table) {
+                if !hidden.contains(&c) {
+                    hidden.push(c);
+                }
+            }
+            hidden
+        },
+        unhashed: screen.unhashed.clone(),
     }
 }
 

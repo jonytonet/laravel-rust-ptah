@@ -189,7 +189,10 @@ providers.add(
 - `Screen::new(key, table)`: `.page(path)` (the Inertia page `Ptah/Crud`; without it, API only),
   `.gate(G)`, `.label(..)`, `.icon(..)`, `.hide_from_menu()`, `.hooks(H)`, `.history()`,
   `.attachments()`, `.config_route("sales/open")` (reads the config of that route, as PHP's
-  `->configRoute()`). The client only knows the key.
+  `->configRoute()`), `.hidden(&["secret"])` (PHP's model `$hidden`, see [Security](#security)),
+  `.password_without_hash("secret")` (see [Form](#form)) and `.component("Hub/Agents")` (the app's own
+  Inertia page for this screen instead of `Ptah/Crud`, with the same props — PHP's `pages` map of
+  `ptah-app`). The client only knows the key.
 - `ptah::Gate`: `fn allows(&self, request, action: ptah::Action) -> GateFuture` with
   `Action::{Read, Create, Update, Delete}`. Without a gate, a logged-in user can do everything on the
   screen. `fn allows_ability(&self, request, ability: &str)` (optional) answers the named abilities of
@@ -367,6 +370,15 @@ PtahServiceProvider::new()
   SVG; replacing or clearing deletes the old file.
 - **Form draft** (`formDraft {enabled, exclude, ttlDays}`, default `PTAH_CRUD_FORM_DRAFT`): kept in
   the browser; the server says the key, the allowed fields and the record's fingerprint.
+- **Read-only fields** (`colsReadonly`): shown in the form with `readonly: true`, even with
+  `colsGravar: false`, and never saved (PHP's `getFormViewCols`). `colsEditableForm: false` removes the
+  field from the form.
+- **Passwords** (`colsTipo: password`): the field opens empty (the stored value never reaches the
+  browser), left empty on an edit it keeps the current value, and a typed value is stored as a bcrypt
+  hash before the hooks run, as PHP. For a secret the app must read back (an API key),
+  `Screen::password_without_hash("secret")` hands the typed value to `before_create`/`before_update`
+  as is, and the hook encrypts it. The listing's `value` of a password cell is `null`; import skips
+  password and hidden columns.
 - The form fills `created_by`/`updated_by` when the table has them.
 
 ## Export and print
@@ -759,7 +771,10 @@ The Laravel for Rust 0.1.4 skeleton is React only (there is no Vue starter). `la
 - The client names a **screen**, never a table; only config columns that exist in the table become
   SQL identifiers. Relations, `joins`, `colsSource`, totals, `groupBy`, breaks and searchdropdowns go
   through the `information_schema` allow-list; filters, search and sort never use hidden attributes
-  (`password`, `remember_token`, `two_factor_*`). Writes only take the config's form fields; `id` and
+  (`password`, `remember_token`, `two_factor_*`, and the table's `Screen::hidden` columns — PHP's
+  model `$hidden`). A hidden column never leaves the server: not in the listing, the record, the
+  preferences, the export, placeholders, kanban cards, dashboard widgets or the history; in the form
+  it opens empty and is write-only. Writes only take the config's form fields; `id` and
   audit columns stay with the engine.
 - Every CRUD and layout route requires login and goes through the `web` group (session, encrypted
   cookies, CSRF). The screen's gate decides per action (403).

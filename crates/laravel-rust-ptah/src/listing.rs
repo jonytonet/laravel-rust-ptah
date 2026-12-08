@@ -164,7 +164,7 @@ fn definitions(crud: &Runtime) -> Vec<Value> {
         if !c.filterable || c.kind == "action" {
             continue;
         }
-        if ScreenConfig::is_hidden(&c.field) {
+        if crud.cfg.is_hidden(&c.field) {
             hidden.push(c.field.clone());
             continue;
         }

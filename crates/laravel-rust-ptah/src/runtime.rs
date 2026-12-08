@@ -578,7 +578,7 @@ impl Runtime {
 
     /// Os campos que o mapa de visibilidade pode nomear (sem acoes e sem os escondidos).
     fn known_fields(&self) -> Vec<String> {
-        self.cfg.cols.iter().map(|c| c.field.clone()).filter(|f| !ScreenConfig::is_hidden(f) && !self.cfg.denied.contains(f)).collect()
+        self.cfg.cols.iter().map(|c| c.field.clone()).filter(|f| !self.cfg.is_hidden(f) && !self.cfg.denied.contains(f)).collect()
     }
 
     /// `getVisibleColumns`: a visibilidade e a ordem da pessoa.
@@ -587,7 +587,7 @@ impl Runtime {
             .cfg
             .cols
             .iter()
-            .filter(|c| !ScreenConfig::is_hidden(&c.field) && !self.cfg.denied.contains(&c.field))
+            .filter(|c| !self.cfg.is_hidden(&c.field) && !self.cfg.denied.contains(&c.field))
             .filter(|c| self.columns.get(&c.field).is_none_or(|v| render::php_truthy(v)))
             .collect();
         if !self.column_order.is_empty() {
@@ -616,7 +616,7 @@ impl Runtime {
 
     /// A lista que guarda o `sort` (sortColumnIsAllowed): `id` ou um `sortBy` visivel.
     fn sort_allowed(&self, column: &str) -> bool {
-        if ScreenConfig::is_hidden(column) {
+        if self.cfg.is_hidden(column) {
             return false;
         }
         column == "id" || self.visible_columns().iter().any(|c| self.sort_by(c).as_deref() == Some(column))
@@ -624,7 +624,7 @@ impl Runtime {
 
     /// `fieldIsFilterable`: uma coluna da config, nunca um atributo escondido.
     fn field_is_filterable(&self, field: &str) -> bool {
-        !ScreenConfig::is_hidden(field) && !self.cfg.denied.iter().any(|d| d == field) && self.cfg.find(field).is_some()
+        !self.cfg.is_hidden(field) && !self.cfg.denied.iter().any(|d| d == field) && self.cfg.find(field).is_some()
     }
 
     /// `allowedFilterFields`: as colunas filtraveis e os campos dos customFilters.
@@ -638,7 +638,7 @@ impl Runtime {
                 }
             }
         }
-        fields.retain(|f| !ScreenConfig::is_hidden(f));
+        fields.retain(|f| !self.cfg.is_hidden(f));
         fields
     }
 
@@ -791,7 +791,7 @@ impl Runtime {
         if self.search.is_empty() {
             return Ok(Vec::new());
         }
-        let cols: Vec<Col> = self.cfg.cols.iter().filter(|c| !ScreenConfig::is_hidden(&c.field)).cloned().collect();
+        let cols: Vec<Col> = self.cfg.cols.iter().filter(|c| !self.cfg.is_hidden(&c.field)).cloned().collect();
         let mut out = Vec::new();
         for c in cols {
             let targets = self.search_targets(&c, false).await?;
@@ -1042,7 +1042,7 @@ impl Runtime {
     async fn quick_date_condition(&mut self) -> laravel::Result<Option<Condition>> {
         let column = self.quick_date_column.clone();
         let allowed = column == self.configured_quick_column() || self.field_is_filterable(&column);
-        if self.quick_date.is_empty() || column.is_empty() || !is_plain(&column) || !allowed || ScreenConfig::is_hidden(&column) || self.cfg.denied.contains(&column) {
+        if self.quick_date.is_empty() || column.is_empty() || !is_plain(&column) || !allowed || self.cfg.is_hidden(&column) || self.cfg.denied.contains(&column) {
             return Ok(None);
         }
         let Some((from, to)) = filters::quick_range(&self.quick_date, laravel::time::today()) else { return Ok(None) };
@@ -1201,7 +1201,8 @@ impl Runtime {
             for c in &visible {
                 let raw = row.get(&c.field).cloned().unwrap_or(Value::Null);
                 let display = shown.get(&c.field).and_then(|v| v[i].clone()).unwrap_or_else(|| raw.clone());
-                let value = if matches!(raw, Value::Array(_) | Value::Object(_)) { Value::Null } else { raw };
+                // Uma senha nunca vai ao navegador: nem o hash no `value` (o `html` ja e ••••••).
+                let value = if c.kind == "password" || matches!(raw, Value::Array(_) | Value::Object(_)) { Value::Null } else { raw };
                 let value = match &value {
                     Value::String(text) if grouped && matches!(c.data_type.as_str(), "smallint" | "integer" | "bigint") => {
                         #[allow(clippy::cast_possible_truncation)]
@@ -1252,9 +1253,11 @@ impl Runtime {
         Ok((rows.into_iter().map(|JsonRow(r)| self.visible_row(r)).collect(), total, last_page))
     }
 
-    /// A linha sem os atributos das colunas negadas (nem celula, nem placeholder, nem estilo os ve).
+    /// A linha sem os atributos das colunas negadas nem os escondidos (`Screen::hidden`): nem
+    /// celula, nem placeholder, nem estilo os ve.
     pub(crate) fn visible_row(&self, mut row: Map<String, Value>) -> Map<String, Value> {
         crate::permission::strip_denied(&mut row, &self.cfg.denied);
+        crate::permission::strip_denied(&mut row, &self.cfg.hidden);
         row
     }
 
@@ -1615,7 +1618,7 @@ impl Runtime {
             .cfg
             .cols
             .iter()
-            .filter(|c| c.filterable && !ScreenConfig::is_hidden(&c.field))
+            .filter(|c| c.filterable && !self.cfg.is_hidden(&c.field))
             .map(|c| json!({ "field": c.field, "label": c.label, "type": c.kind, "options": options(c) }))
             .collect();
         let bulk: Vec<Value> = self
@@ -1852,7 +1855,7 @@ impl Runtime {
         self.cfg
             .cols
             .iter()
-            .filter(|c| !ScreenConfig::is_hidden(&c.field) && !self.cfg.denied.contains(&c.field))
+            .filter(|c| !self.cfg.is_hidden(&c.field) && !self.cfg.denied.contains(&c.field))
             .filter(|c| !matches!(c.kind.as_str(), "action" | "password"))
             .cloned()
             .collect()

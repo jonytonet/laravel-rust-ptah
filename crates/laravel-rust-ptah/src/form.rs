@@ -194,7 +194,15 @@ pub(crate) async fn payload(cfg: &ScreenConfig, data: Map<String, Value>, row: O
 /// Os valores do registro como o formulario os quer (o dinheiro em centavos fica o inteiro
 /// gravado, como no PHP).
 pub(crate) fn form_data(cfg: &ScreenConfig, row: &Map<String, Value>) -> Map<String, Value> {
-    let mut data: Map<String, Value> = cfg.form().map(|c| (c.field.clone(), temporal_form_value(c, row.get(&c.field).cloned().unwrap_or(Value::Null)))).collect();
+    let mut data: Map<String, Value> = cfg
+        .form()
+        .map(|c| {
+            // Uma senha (ou coluna escondida) abre VAZIA: o valor guardado nunca vai ao navegador,
+            // e vazio ao gravar mantem o atual (o openEdit do PHP, 1.48.0).
+            let value = if cfg.write_only(c) { Value::String(String::new()) } else { temporal_form_value(c, row.get(&c.field).cloned().unwrap_or(Value::Null)) };
+            (c.field.clone(), value)
+        })
+        .collect();
     // A chave vai junto, como no PHP (o openEdit poe `getKeyName()` no formData; paridade 1.67.6).
     if let Some(id) = row.get("id") {
         data.insert("id".into(), id.clone());
@@ -415,7 +423,7 @@ pub async fn blank(Params(key): Params<String>, request: Request) -> laravel::Re
     let (screen, cfg) = screen_config(&key, &request).await?;
     gate::authorize(&screen, &request, Action::Create).await?;
     if !cfg.allows("create") {
-        laravel::abort!(403);
+        return Err(laravel::abort_with(403, crate::lang::t("crud_permission_denied")));
     }
     let data = cfg.form().map(|c| (c.field.clone(), blank_value(&cfg, c))).collect();
     Ok(Json(payload(&cfg, data, None, false).await?))
@@ -427,7 +435,7 @@ pub async fn duplicate(Params((key, id)): Params<(String, String)>, request: Req
     let (screen, cfg) = screen_config(&key, &request).await?;
     gate::authorize(&screen, &request, Action::Create).await?;
     if !cfg.allows("create") {
-        laravel::abort!(403);
+        return Err(laravel::abort_with(403, crate::lang::t("crud_permission_denied")));
     }
     let scope = crate::company::scope(&cfg, &request).await?;
     let Some(row) = find(&screen, &cfg, &id, scope.as_ref()).await? else { laravel::abort!(404) };
@@ -545,7 +553,7 @@ async fn save(screen: &Screen, cfg: &ScreenConfig, request: &Request, current: O
     // `applyWriteScope`: a coluna da empresa e sempre a empresa ativa (o formulario e do cliente).
     let scope = crate::company::scope(cfg, request).await?;
     let Submission { data: sent, files } = submission(request).await?;
-    let writable: Vec<&Col> = cfg.form().filter(|c| c.editable).collect();
+    let writable: Vec<&Col> = cfg.form().filter(|c| c.saved()).collect();
     let files: HashMap<String, UploadedFile> =
         files.into_iter().filter(|(f, _)| writable.iter().any(|c| c.field == *f && matches!(c.kind.as_str(), "image" | "file"))).collect();
 
@@ -564,8 +572,15 @@ async fn save(screen: &Screen, cfg: &ScreenConfig, request: &Request, current: O
             check.insert(field.clone(), Value::String("__upload_pending__".into()));
         }
     }
-    // No update, so os campos enviados; na criacao, todos.
-    let touched: Vec<&Col> = writable.iter().copied().filter(|c| !editing || sent.contains_key(&c.field) || files.contains_key(&c.field)).collect();
+    // No update, so os campos enviados; na criacao, todos. Uma senha (ou coluna escondida) vazia
+    // numa edicao mantem o valor atual: fica fora, nem validada nem gravada (`hashPasswords`).
+    let blank = |c: &Col| merged.get(&c.field).is_none_or(|v| v.is_null() || v.as_str().is_some_and(|s| s.is_empty()));
+    let touched: Vec<&Col> = writable
+        .iter()
+        .copied()
+        .filter(|c| !editing || sent.contains_key(&c.field) || files.contains_key(&c.field))
+        .filter(|c| !(editing && cfg.write_only(c) && blank(c)))
+        .collect();
     let mut errors = validate::form(touched.iter().copied(), &check);
     for c in &touched {
         if let Some(file) = files.get(&c.field) {
@@ -595,6 +610,16 @@ async fn save(screen: &Screen, cfg: &ScreenConfig, request: &Request, current: O
         let Some(value) = merged.get(&c.field) else { continue };
         // Na criacao, o campo que ninguem preencheu fica com o DEFAULT da coluna (1.60.1).
         if !editing && value.is_null() {
+            continue;
+        }
+        if cfg.write_only(c) && blank(c) {
+            continue;
+        }
+        // `colsTipo: password` grava o hash (bcrypt), nunca o texto digitado — salvo
+        // `Screen::password_without_hash`, em que um hook cifra o valor.
+        if c.kind == "password" && !cfg.unhashed.contains(&c.field) {
+            let typed = scalar_text(value);
+            record.insert(c.field.clone(), Value::String(laravel::hash::make(&typed).await?.into_string()));
             continue;
         }
         record.insert(c.field.clone(), stored_value(c, value));
@@ -741,7 +766,7 @@ pub async fn store(Params(key): Params<String>, request: Request) -> laravel::Re
     let (screen, cfg) = screen_config(&key, &request).await?;
     gate::authorize(&screen, &request, Action::Create).await?;
     if !cfg.allows("create") {
-        laravel::abort!(403);
+        return Err(laravel::abort_with(403, crate::lang::t("crud_permission_denied")));
     }
     save(&screen, &cfg, &request, None).await
 }
@@ -750,7 +775,7 @@ pub async fn update(Params((key, id)): Params<(String, String)>, request: Reques
     let (screen, cfg) = screen_config(&key, &request).await?;
     gate::authorize(&screen, &request, Action::Update).await?;
     if !cfg.allows("update") {
-        laravel::abort!(403);
+        return Err(laravel::abort_with(403, crate::lang::t("crud_permission_denied")));
     }
     let scope = crate::company::scope(&cfg, &request).await?;
     let Some(current) = find(&screen, &cfg, &id, scope.as_ref()).await? else { laravel::abort!(404) };
@@ -761,7 +786,7 @@ pub async fn destroy(Params((key, id)): Params<(String, String)>, request: Reque
     let (screen, cfg) = screen_config(&key, &request).await?;
     gate::authorize(&screen, &request, Action::Delete).await?;
     if !cfg.allows("delete") {
-        laravel::abort!(403);
+        return Err(laravel::abort_with(403, crate::lang::t("crud_permission_denied")));
     }
     let scope = crate::company::scope(&cfg, &request).await?;
     let Some(current) = find(&screen, &cfg, &id, scope.as_ref()).await? else { laravel::abort!(404) };
@@ -802,7 +827,7 @@ pub async fn restore(Params((key, id)): Params<(String, String)>, request: Reque
     let (screen, cfg) = screen_config(&key, &request).await?;
     gate::authorize(&screen, &request, Action::Update).await?;
     if !cfg.allows("restore") {
-        laravel::abort!(403);
+        return Err(laravel::abort_with(403, crate::lang::t("crud_permission_denied")));
     }
     if !cfg.soft_deletes() {
         laravel::abort!(404);
@@ -897,7 +922,7 @@ pub async fn change(Params(key): Params<String>, request: Request) -> laravel::R
     gate::authorize(&screen, &request, Action::Read).await?;
     gate::authorize(&screen, &request, action).await?;
     if !cfg.allows(if id.is_none() { "create" } else { "update" }) {
-        laravel::abort!(403);
+        return Err(laravel::abort_with(403, crate::lang::t("crud_permission_denied")));
     }
     let sent = match body.get("data") {
         None | Some(Value::Null) => Map::new(),
@@ -1079,5 +1104,46 @@ mod tests {
         assert_eq!(form[0]["emptyNull"], json!(true));
         assert_eq!(form[1]["accept"], json!(".png,.jpg"));
         assert_eq!(form[1]["emptyNull"], json!(false));
+    }
+    fn hub() -> ScreenConfig {
+        let screen = crate::screens::Screen::new("creds", "creds").hidden(&["token"]);
+        let columns: Vec<(String, String, String)> = [("id", "bigint"), ("name", "text"), ("secret", "text"), ("token", "text"), ("log", "text"), ("note", "text"), ("calc", "text")]
+            .iter()
+            .map(|(n, t)| ((*n).to_owned(), (*t).to_owned(), "YES".to_owned()))
+            .collect();
+        crate::config::build(&screen, &columns, json!({ "cols": [
+            {"colsNomeFisico": "name", "colsGravar": true},
+            {"colsNomeFisico": "secret", "colsTipo": "password", "colsGravar": true},
+            {"colsNomeFisico": "token", "colsGravar": true},
+            {"colsNomeFisico": "log", "colsGravar": false, "colsReadonly": true},
+            {"colsNomeFisico": "note", "colsGravar": true, "colsEditableForm": false},
+            {"colsNomeFisico": "calc", "colsGravar": false}
+        ] }))
+    }
+
+    #[test]
+    fn readonly_aparece_no_formulario_sem_ser_gravado() {
+        // getFormViewCols do PHP: as editaveis e as colsReadonly, mesmo com colsGravar: false.
+        let cfg = hub();
+        let shown: Vec<&str> = cfg.form().map(|c| c.field.as_str()).collect();
+        assert_eq!(shown, ["name", "secret", "token", "log"], "colsEditableForm: false tira o campo; colsGravar: false sem readonly tambem");
+        let log = cfg.find("log").unwrap();
+        assert!(log.in_form() && !log.saved());
+        let field = fields(&cfg).into_iter().find(|f| f["field"] == "log").unwrap();
+        assert_eq!(field["readonly"], json!(true));
+        assert!(cfg.find("name").unwrap().saved());
+    }
+
+    #[test]
+    fn senha_e_coluna_escondida_abrem_vazias() {
+        let cfg = hub();
+        let row = json!({"id": 3, "name": "OpenAI", "secret": "cifrado", "token": "tk", "log": "linha"}).as_object().cloned().unwrap();
+        let data = form_data(&cfg, &row);
+        assert_eq!(data["secret"], json!(""), "o valor guardado nunca vai ao navegador");
+        assert_eq!(data["token"], json!(""), "Screen::hidden e so escrita");
+        assert_eq!(data["log"], json!("linha"), "o somente leitura mostra o valor");
+        assert_eq!(data["name"], json!("OpenAI"));
+        assert!(cfg.is_hidden("token") && cfg.is_hidden("password") && !cfg.is_hidden("secret"));
+        assert!(cfg.write_only(cfg.find("secret").unwrap()) && !cfg.write_only(cfg.find("name").unwrap()));
     }
 }
