@@ -517,6 +517,8 @@ pub fn action_visible(action: &Map<String, Value>, row: &Map<String, Value>) -> 
     match action.get("actionVisibleWhen") {
         None | Some(Value::Null) => true,
         Some(Value::Array(rules)) => rules.iter().all(|rule| rule.as_object().is_some_and(|rule| visibility_rule(rule, row))),
+        // Um objeto solto conta como uma lista de uma regra (como no PHP).
+        Some(Value::Object(rule)) => visibility_rule(rule, row),
         Some(Value::String(text)) => {
             let text = text.trim();
             if text.is_empty() {
@@ -533,15 +535,17 @@ pub fn action_visible(action: &Map<String, Value>, row: &Map<String, Value>) -> 
 
 /// O campo e a condicao (ja normalizada) de uma regra de `actionVisibleWhen`; `None` quando a regra
 /// nao tem campo ou a condicao e invalida.
-fn visibility_parts(rule: &Map<String, Value>) -> Option<(String, &str)> {
+fn visibility_parts(rule: &Map<String, Value>) -> Option<(String, String)> {
     let first = |keys: &[&str]| keys.iter().find_map(|k| rule.get(*k).filter(|v| php_truthy(v)).map(scalar_text));
     let field = first(&["field", "colsNomeFisico", "styleField"])?;
     let condition = ["condition", "colsOperator"].iter().find_map(|k| rule.get(*k)).map_or("==", |v| match v {
         Value::String(text) => text.as_str(),
         _ => "",
     });
-    let condition = condition_alias(condition);
-    ["==", "!=", ">", "<", ">=", "<=", "*", "in", "not in"].contains(&condition).then_some((field, condition))
+    // Aparada e em minusculas, como o ActionVisibility do PHP (" IN " vale "in").
+    let lowered = condition.trim().to_lowercase();
+    let condition = condition_alias(&lowered).to_owned();
+    ["==", "!=", ">", "<", ">=", "<=", "*", "in", "not in"].contains(&condition.as_str()).then_some((field, condition))
 }
 
 /// A regra tem campo e condicao validos? (o `ptah:check` avisa as que nunca casam)
@@ -553,7 +557,7 @@ pub(crate) fn visibility_rule_valid(rule: &Value) -> bool {
 fn visibility_rule(rule: &Map<String, Value>, row: &Map<String, Value>) -> bool {
     let Some((field, condition)) = visibility_parts(rule) else { return false };
     let Some(row_value) = row.get(&field) else { return false };
-    condition_matches(condition, row_value, rule.get("value").or_else(|| rule.get("colsValue")))
+    condition_matches(&condition, row_value, rule.get("value").or_else(|| rule.get("colsValue")))
 }
 
 /// As acoes configuradas (`colsTipo: action`) de uma linha, ja permitidas a quem pede. Cada uma sai
@@ -952,6 +956,9 @@ mod tests {
         assert!(!visible(json!([{"field": "status", "condition": "LIKE", "value": "o"}]), r.clone()));
         assert!(!visible(json!([{"condition": "*"}]), r.clone()) && !visible(json!(["x"]), r.clone()));
         assert!(!visible(json!("status == open"), r.clone()) && !visible(json!(5), r.clone()));
+        // Um objeto solto conta como lista; a condicao e aparada e em minusculas (como no PHP).
+        assert!(visible(json!({"field": "status", "value": "open"}), r.clone()) && !visible(json!({"field": "status", "value": "paid"}), r.clone()));
+        assert!(rule(" IN ", json!(["open"])) && rule("Not In", json!(["paid"])));
         // Um campo nulo existe na linha (compara como "").
         assert!(visible(json!([{"field": "nada", "condition": "==", "value": ""}]), r.clone()));
     }

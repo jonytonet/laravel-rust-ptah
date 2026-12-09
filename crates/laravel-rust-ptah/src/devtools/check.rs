@@ -143,6 +143,9 @@ pub(crate) async fn inspect(table: &str, config: &Value, columns: &[ColumnInfo],
                     }
                 }
             }
+            Some(rule @ Value::Object(_)) if !crate::render::visibility_rule_valid(rule) => {
+                findings.push(f("warning", format!("action \"{label}\": actionVisibleWhen has an invalid rule {rule} — it never matches and the action stays hidden")));
+            }
             Some(Value::String(name)) if !name.trim().is_empty() && !name.trim().starts_with('@') => {
                 findings.push(f("warning", format!("action \"{label}\": actionVisibleWhen \"{name}\" is not a rule list nor an \"@Function\" — the action stays hidden")));
             }
