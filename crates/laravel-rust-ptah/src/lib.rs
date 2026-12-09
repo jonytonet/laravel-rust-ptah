@@ -44,6 +44,7 @@ mod write;
 mod company;
 mod bulk;
 mod catalog;
+mod action_visibility;
 mod cell_method;
 mod coerce;
 mod config;
@@ -104,6 +105,7 @@ use laravel::routing::Router;
 pub use ai::{AiCommand, AiConfig, AiFuture, AiPreview, AiTool, AiToolContext};
 pub use auth::{AuthOptions, AuthUser};
 pub use bulk::{BulkActionHandler, BulkFuture};
+pub use action_visibility::ActionVisibility;
 pub use cell_method::{CellMethod, arg_text as cell_arg_text};
 pub use dashboard::Widget;
 pub use gate::{Action, Gate, GateFuture};
@@ -145,6 +147,8 @@ pub struct PtahServiceProvider {
     bulk: Vec<(String, std::sync::Arc<dyn BulkActionHandler>)>,
     /// As funcoes dos `colsMetodoCustom` (nome normalizado, funcao).
     cell_methods: Vec<(String, CellMethod)>,
+    /// As funcoes dos `actionVisibleWhen: "@Nome"` (nome normalizado, funcao).
+    action_visibility: Vec<(String, ActionVisibility)>,
     /// As fontes dos searchdropdown no modo `service`.
     lookups: Vec<(String, std::sync::Arc<dyn SearchDropdownSource>)>,
     /// Os presets e as mascaras do app (`mask_preset`, `mask`).
@@ -234,6 +238,22 @@ impl PtahServiceProvider {
         let key = cell_method::normalize(name);
         self.cell_methods.retain(|(n, _)| *n != key);
         self.cell_methods.push((key, std::sync::Arc::new(method)));
+        self
+    }
+
+    /// A funcao de um `actionVisibleWhen: "@Nome"`: decide, linha a linha, se a acao aparece. O nome
+    /// vale sem o `@` e sem `\` inicial (`@\App\X` == `App\X`) e sem diferenciar maiusculas.
+    /// Nao registrada, a acao fica escondida (falha fechada) com um aviso.
+    ///
+    /// `.action_visibility("App\\CrudActions\\PodeBaixarTitulo", |row| row.get("status").and_then(|v| v.as_str()) == Some("aberto"))`
+    #[must_use]
+    pub fn action_visibility<F>(mut self, name: &str, function: F) -> Self
+    where
+        F: Fn(&serde_json::Map<String, serde_json::Value>) -> bool + Send + Sync + 'static,
+    {
+        let key = action_visibility::normalize(name);
+        self.action_visibility.retain(|(n, _)| *n != key);
+        self.action_visibility.push((key, std::sync::Arc::new(function)));
         self
     }
 
@@ -347,6 +367,7 @@ impl ServiceProvider for PtahServiceProvider {
         screens::set(self.screens.clone());
         bulk::set(self.bulk.clone());
         cell_method::set(self.cell_methods.clone());
+        action_visibility::set(self.action_visibility.clone());
         sd::set(self.lookups.clone());
         mask::set(self.masks.clone());
         menu::set_declared(self.menu.clone());

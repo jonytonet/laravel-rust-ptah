@@ -1674,6 +1674,23 @@ mod tests {
     }
 
     #[test]
+    fn acao_preserva_visibilidade_por_linha() {
+        let rules = json!([{"field": "status", "condition": "in", "value": ["open", "late"]}]);
+        let mut e = editor(json!({}));
+        e.forms[slot(Section::Action)] =
+            obj(&json!({"colsNomeLogico": "Baixar", "actionValue": "baixar", "actionVisibleWhen": rules, "actionWhenHidden": "disable", "actionDisabledReason": "Ja pago"}));
+        e.run("addAction", 0, &[]);
+        assert_eq!(e.fields[0]["actionVisibleWhen"], rules);
+        assert_eq!(e.fields[0]["actionWhenHidden"], "disable");
+        assert_eq!(e.fields[0]["actionDisabledReason"], "Ja pago");
+        // Ida e volta: editar a acao e grava-la de novo nao perde as chaves.
+        e.run("editAction", 0, &[]);
+        e.run("addAction", 0, &[]);
+        assert_eq!(e.fields[0]["actionVisibleWhen"], rules);
+        assert_eq!(e.fields[0]["actionWhenHidden"], "disable");
+    }
+
+    #[test]
     fn acoes_joins_regras_filtros() {
         let mut e = editor(json!({}));
         e.forms[slot(Section::Action)] = obj(&json!({"colsNomeLogico": "Abrir", "actionValue": "/x/%id%", "actionIcon": ""}));

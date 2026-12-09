@@ -137,6 +137,7 @@ const UI: &[(&str, &str, &str)] = &[
     ("bulk_toast_restored", ":n registro(s) restaurado(s)", ":n record(s) restored"),
     ("bulk_toast_force_deleted", ":n registro(s) removido(s) permanentemente", ":n record(s) permanently removed"),
     ("row_action_confirm", "Tem certeza?", "Are you sure?"),
+    ("row_action_unavailable", "Não disponível para este registro.", "Not available for this record."),
     ("currency_prefix", "R$ ", "$"),
     ("number_dec_point", ",", "."),
     ("number_thousands", ".", ","),

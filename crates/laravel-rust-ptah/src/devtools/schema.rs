@@ -94,6 +94,9 @@ fn columns() -> Value {
         ("actionIcon", json!({"type": "string", "description": "Boxicons name, e.g. bx-check"})),
         ("actionColor", json!({"type": "string", "enum": ACTION_COLORS})),
         ("actionConfirm", json!({"type": "boolean"})),
+        ("actionVisibleWhen", json!({"type": ["array", "string"], "description": "Show the action only when the row matches: a list of {field, condition, value} rules (all must match; conditions ==, !=, >, <, >=, <=, *, in, not in) or \"@Function\" registered with PtahServiceProvider::action_visibility. Fails closed"})),
+        ("actionWhenHidden", json!({"type": "string", "enum": ["hide", "disable"], "description": "When the rule says no: hide the action (default) or keep it disabled"})),
+        ("actionDisabledReason", json!({"type": "string", "description": "The title of the disabled button"})),
     ];
     let mut properties: Map<String, Value> = typed.into_iter().map(|(k, v)| (k.to_owned(), v)).collect();
     for key in parsers::KNOWN_COLUMN_KEYS {

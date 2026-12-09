@@ -735,6 +735,11 @@ mod tests {
         assert_eq!(a["actionValue"], "https://x.com/%id%");
         assert_eq!(a["actionConfirmMessage"], "Ok?");
         assert!(parse_action("x:link").is_err());
+        let a = parse_action("pay:livewire:pay(%id%):visible_when=@App\\CrudActions\\CanPay:when_hidden=disable:disabled_reason=Ja pago").unwrap();
+        assert_eq!(a["actionVisibleWhen"], "@App\\CrudActions\\CanPay");
+        assert_eq!(a["actionWhenHidden"], "disable");
+        let c = action_as_column(&a);
+        assert_eq!((c["actionVisibleWhen"].as_str(), c["actionDisabledReason"].as_str()), (Some("@App\\CrudActions\\CanPay"), Some("Ja pago")));
         let c = action_as_column(&a);
         assert_eq!(c["colsTipo"], "action");
         assert_eq!(c["colsNomeFisico"], "id");

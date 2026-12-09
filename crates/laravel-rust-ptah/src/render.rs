@@ -395,18 +395,7 @@ pub fn row_style(cfg: &ScreenConfig, row: &Map<String, Value>) -> Option<String>
     for rule in rules.iter().filter_map(Value::as_object) {
         let Some((field, condition, target, style)) = style_rule(rule) else { continue };
         let Some(row_value) = row.get(&field) else { continue };
-        let left = php_string(row_value);
-        let right = target.as_ref().map(php_string).unwrap_or_default();
-        let matched = match condition.as_str() {
-            "*" => true,
-            "==" => loose_eq(&left, &right),
-            "!=" => !loose_eq(&left, &right),
-            ">" => php::float(&left) > php::float(&right),
-            "<" => php::float(&left) < php::float(&right),
-            ">=" => php::float(&left) >= php::float(&right),
-            "<=" => php::float(&left) <= php::float(&right),
-            _ => false,
-        };
+        let matched = condition_matches(&condition, row_value, target.as_ref());
         if !matched {
             continue;
         }
@@ -415,6 +404,50 @@ pub fn row_style(cfg: &ScreenConfig, row: &Map<String, Value>) -> Option<String>
         }
     }
     None
+}
+
+/// A comparacao de uma condicao (`==`, `!=`, `>`, `<`, `>=`, `<=`, `*`, `in`, `not in`) ja
+/// normalizada: texto para `==`/`!=`/`in`, numero para as demais. Outra condicao nunca casa.
+fn condition_matches(condition: &str, row_value: &Value, target: Option<&Value>) -> bool {
+    let left = php_string(row_value);
+    let right = target.map(php_string).unwrap_or_default();
+    match condition {
+        "*" => true,
+        "==" => loose_eq(&left, &right),
+        "!=" => !loose_eq(&left, &right),
+        ">" => php::float(&left) > php::float(&right),
+        "<" => php::float(&left) < php::float(&right),
+        ">=" => php::float(&left) >= php::float(&right),
+        "<=" => php::float(&left) <= php::float(&right),
+        "in" => in_list(target).contains(&left),
+        "not in" => !in_list(target).contains(&left),
+        _ => false,
+    }
+}
+
+/// O `value` de `in`/`not in` como lista de textos: uma lista, ou um texto `"a,b"` separado por virgula.
+fn in_list(target: Option<&Value>) -> Vec<String> {
+    match target {
+        Some(Value::Array(items)) => items.iter().map(php_string).collect(),
+        Some(Value::String(text)) => text.split(',').map(|item| item.trim().to_owned()).collect(),
+        Some(Value::Null) | None => Vec::new(),
+        Some(other) => vec![php_string(other)],
+    }
+}
+
+/// Os apelidos de condicao, como o `StyleRule` os normaliza (mais `not_in`/`nin` de `not in`).
+fn condition_alias(condition: &str) -> &str {
+    match condition {
+        "eq" | "=" => "==",
+        "ne" => "!=",
+        "lt" => "<",
+        "gt" => ">",
+        "lte" => "<=",
+        "gte" => ">=",
+        "always" | "any" | "true" => "*",
+        "not_in" | "nin" => "not in",
+        other => other,
+    }
 }
 
 /// `==` do PHP 8 entre dois textos: numericos comparam como numero.
@@ -431,17 +464,7 @@ pub fn style_rule(rule: &Map<String, Value>) -> Option<(String, String, Option<V
     let field = first(&["field", "colsNomeFisico", "styleField"])?;
     let style = first(&["style", "colsCss"])?;
     let condition = ["condition", "colsOperator"].iter().find_map(|k| rule.get(*k)).map_or_else(|| "==".to_owned(), scalar_text);
-    let condition = match condition.as_str() {
-        "eq" | "=" => "==",
-        "ne" => "!=",
-        "lt" => "<",
-        "gt" => ">",
-        "lte" => "<=",
-        "gte" => ">=",
-        "always" | "any" | "true" => "*",
-        other => other,
-    }
-    .to_owned();
+    let condition = condition_alias(&condition).to_owned();
     if !["==", "!=", ">", "<", ">=", "<=", "*"].contains(&condition.as_str()) {
         return None;
     }
@@ -486,7 +509,56 @@ pub fn style_template(style: &str, row: &Map<String, Value>) -> Option<String> {
     Some(out)
 }
 
-/// As acoes configuradas (`colsTipo: action`) de uma linha, ja permitidas a quem pede.
+/// `actionVisibleWhen`: a acao aparece para esta linha? Chave ausente, nula, `""` ou lista vazia:
+/// sempre. Uma lista de regras `{field, condition, value}` (todas precisam bater); um texto `@Nome`:
+/// a funcao registrada (`PtahServiceProvider::action_visibility`). Falha fechada: campo ausente da
+/// linha, condicao invalida, funcao nao registrada ou qualquer outro formato nega.
+pub fn action_visible(action: &Map<String, Value>, row: &Map<String, Value>) -> bool {
+    match action.get("actionVisibleWhen") {
+        None | Some(Value::Null) => true,
+        Some(Value::Array(rules)) => rules.iter().all(|rule| rule.as_object().is_some_and(|rule| visibility_rule(rule, row))),
+        Some(Value::String(text)) => {
+            let text = text.trim();
+            if text.is_empty() {
+                true
+            } else if text.starts_with('@') {
+                crate::action_visibility::call(text, row)
+            } else {
+                false
+            }
+        }
+        Some(_) => false,
+    }
+}
+
+/// O campo e a condicao (ja normalizada) de uma regra de `actionVisibleWhen`; `None` quando a regra
+/// nao tem campo ou a condicao e invalida.
+fn visibility_parts(rule: &Map<String, Value>) -> Option<(String, &str)> {
+    let first = |keys: &[&str]| keys.iter().find_map(|k| rule.get(*k).filter(|v| php_truthy(v)).map(scalar_text));
+    let field = first(&["field", "colsNomeFisico", "styleField"])?;
+    let condition = ["condition", "colsOperator"].iter().find_map(|k| rule.get(*k)).map_or("==", |v| match v {
+        Value::String(text) => text.as_str(),
+        _ => "",
+    });
+    let condition = condition_alias(condition);
+    ["==", "!=", ">", "<", ">=", "<=", "*", "in", "not in"].contains(&condition).then_some((field, condition))
+}
+
+/// A regra tem campo e condicao validos? (o `ptah:check` avisa as que nunca casam)
+pub(crate) fn visibility_rule_valid(rule: &Value) -> bool {
+    rule.as_object().and_then(visibility_parts).is_some()
+}
+
+/// Uma regra de `actionVisibleWhen` (as chaves do estilo, sem o `style`).
+fn visibility_rule(rule: &Map<String, Value>, row: &Map<String, Value>) -> bool {
+    let Some((field, condition)) = visibility_parts(rule) else { return false };
+    let Some(row_value) = row.get(&field) else { return false };
+    condition_matches(condition, row_value, rule.get("value").or_else(|| rule.get("colsValue")))
+}
+
+/// As acoes configuradas (`colsTipo: action`) de uma linha, ja permitidas a quem pede. Cada uma sai
+/// com `disabled` e `reason`; a que `actionVisibleWhen` nega some, ou sai desabilitada e sem `value`
+/// com `actionWhenHidden: "disable"`.
 pub fn row_actions(actions: &[&Map<String, Value>], row: &Map<String, Value>) -> Vec<Value> {
     let id = row.get("id").map(scalar_text).unwrap_or_else(|| "0".into());
     let mut out = Vec::new();
@@ -496,6 +568,10 @@ pub fn row_actions(actions: &[&Map<String, Value>], row: &Map<String, Value>) ->
         let raw = action.get("actionValue").or_else(|| action.get("actionCall")).map(scalar_text).unwrap_or_default();
         let mut value = raw.replace("%id%", &id);
         if value.is_empty() {
+            continue;
+        }
+        let visible = action_visible(action, row);
+        if !visible && action.get("actionWhenHidden").map(scalar_text).as_deref() != Some("disable") {
             continue;
         }
         if kind == "link" {
@@ -513,11 +589,21 @@ pub fn row_actions(actions: &[&Map<String, Value>], row: &Map<String, Value>) ->
                 value = "#".into();
             }
         }
+        let reason = (!visible).then(|| {
+            let reason = text("actionDisabledReason").trim().to_owned();
+            if reason.is_empty() { t("row_action_unavailable").to_owned() } else { reason }
+        });
+        if !visible {
+            // Nada executavel vai ao navegador.
+            value = String::new();
+        }
         let icon = [text("actionIcon"), text("actionIcone")].into_iter().find(|i| !i.is_empty()).map(|i| icon_class(&i)).filter(|i| !i.is_empty());
         out.push(json!({
             "label": text("colsNomeLogico"),
             "type": if kind == "livewire" { "action".to_owned() } else { kind },
             "value": value,
+            "disabled": !visible,
+            "reason": reason,
             "icon": icon,
             "color": action.get("actionColor").map_or_else(|| "primary".to_owned(), scalar_text),
             "confirm": action_confirm(action),
@@ -829,6 +915,85 @@ mod tests {
         assert_eq!(out[2]["type"], json!("action"));
         assert_eq!(out[2]["confirm"], json!("Faturar?"));
         assert_eq!(out[2]["color"], json!("success"));
+    }
+
+    fn visible(when: Value, row_value: Value) -> bool {
+        let action = json!({"actionVisibleWhen": when});
+        action_visible(action.as_object().unwrap(), &row(row_value))
+    }
+
+    #[test]
+    fn visibilidade_condicoes_e_falha_fechada() {
+        let r = json!({"status": "open", "total": "10", "flag": true, "nada": null});
+        // Sem regra: sempre.
+        assert!(action_visible(json!({}).as_object().unwrap(), &row(r.clone())));
+        assert!(visible(json!(null), r.clone()) && visible(json!([]), r.clone()) && visible(json!(""), r.clone()));
+        let rule = |condition: &str, value: Value| visible(json!([{"field": "status", "condition": condition, "value": value}]), r.clone());
+        assert!(rule("==", json!("open")) && !rule("==", json!("paid")) && rule("eq", json!("open")) && rule("=", json!("open")));
+        assert!(rule("!=", json!("paid")) && !rule("!=", json!("open")) && rule("ne", json!("paid")));
+        assert!(rule("*", json!(null)) && rule("always", json!(null)) && rule("any", json!(null)) && rule("true", json!(null)));
+        let num = |condition: &str, value: Value| visible(json!([{"field": "total", "condition": condition, "value": value}]), r.clone());
+        assert!(num(">", json!(9)) && !num(">", json!(10)) && num(">=", json!(10)) && num("gte", json!("10")) && num("gt", json!(9)));
+        assert!(num("<", json!(11)) && !num("<", json!(10)) && num("<=", json!(10)) && num("lte", json!(10)) && num("lt", json!(11)));
+        // in / not in: lista, texto separado por virgula, apelidos.
+        assert!(rule("in", json!(["open", "late"])) && !rule("in", json!(["paid"])) && rule("in", json!("paid, open")) && !rule("in", json!("paid,late")));
+        assert!(rule("not in", json!(["paid"])) && !rule("not in", json!(["open"])) && rule("not_in", json!("paid,late")) && !rule("nin", json!("open")));
+        assert!(!rule("in", json!(null)) && rule("not in", json!(null)));
+        assert!(visible(json!([{"field": "flag", "condition": "in", "value": ["1"]}]), r.clone()), "booleano e \"1\" como no PHP");
+        assert!(visible(json!([{"field": "total", "condition": "in", "value": [10]}]), r.clone()));
+        // Chaves legadas e a condicao padrao (==).
+        assert!(visible(json!([{"colsNomeFisico": "status", "colsOperator": "in", "colsValue": ["open"]}]), r.clone()));
+        assert!(visible(json!([{"styleField": "status", "value": "open"}]), r.clone()));
+        // E entre regras.
+        let both = |b: &str| json!([{"field": "status", "condition": "==", "value": "open"}, {"field": "total", "condition": ">", "value": b}]);
+        assert!(visible(both("5"), r.clone()) && !visible(both("50"), r.clone()));
+        // Falha fechada: campo ausente, condicao invalida, regra sem campo, formato estranho.
+        assert!(!visible(json!([{"field": "ausente", "condition": "*"}]), r.clone()));
+        assert!(!visible(json!([{"field": "status", "condition": "LIKE", "value": "o"}]), r.clone()));
+        assert!(!visible(json!([{"condition": "*"}]), r.clone()) && !visible(json!(["x"]), r.clone()));
+        assert!(!visible(json!("status == open"), r.clone()) && !visible(json!(5), r.clone()));
+        // Um campo nulo existe na linha (compara como "").
+        assert!(visible(json!([{"field": "nada", "condition": "==", "value": ""}]), r.clone()));
+    }
+
+    #[test]
+    fn visibilidade_por_funcao_registrada() {
+        crate::action_visibility::install_for_tests();
+        let when = json!("@\\App\\CrudActions\\Financial\\CanPay");
+        assert!(visible(when.clone(), json!({"status": "open"})));
+        assert!(!visible(when, json!({"status": "paid"})));
+        assert!(!visible(json!("@App\\Nope"), json!({"status": "open"})), "nao registrada: escondida");
+    }
+
+    #[test]
+    fn acoes_desabilitadas_e_json() {
+        let r = row(json!({"id": 4, "status": "paid"}));
+        let rule = json!([{"field": "status", "condition": "==", "value": "open"}]);
+        let plain = json!({"colsNomeLogico": "Ver", "actionType": "link", "actionValue": "/x/%id%"});
+        let hide = json!({"colsNomeLogico": "Baixar", "actionType": "livewire", "actionValue": "baixar", "actionVisibleWhen": rule});
+        let disable = json!({"colsNomeLogico": "Baixar2", "actionType": "livewire", "actionValue": "baixar", "actionVisibleWhen": rule, "actionWhenHidden": "disable", "actionConfirm": true});
+        let reasoned = json!({"colsNomeLogico": "Baixar3", "actionType": "link", "actionValue": "/b/%id%", "actionVisibleWhen": rule, "actionWhenHidden": "disable", "actionDisabledReason": "Ja pago"});
+        let actions = [plain.as_object().unwrap(), hide.as_object().unwrap(), disable.as_object().unwrap(), reasoned.as_object().unwrap()];
+        let out = row_actions(&actions, &r);
+        assert_eq!(out.len(), 3, "hide some da lista");
+        assert_eq!(out[0]["disabled"], json!(false));
+        assert_eq!(out[0]["reason"], Value::Null);
+        assert_eq!(out[0]["value"], json!("/x/4"));
+        assert_eq!(out[1]["label"], json!("Baixar2"));
+        assert_eq!(out[1]["disabled"], json!(true));
+        assert_eq!(out[1]["value"], json!(""));
+        assert_eq!(out[1]["type"], json!("action"));
+        assert!(out[1]["confirm"].is_string());
+        assert_eq!(out[1]["reason"], json!(t("row_action_unavailable")));
+        assert_eq!(out[2]["reason"], json!("Ja pago"));
+        assert_eq!(out[2]["value"], json!(""));
+        // Visivel para a linha que casa.
+        let open = row_actions(&actions, &row(json!({"id": 5, "status": "open"})));
+        assert_eq!(open.len(), 4);
+        assert!(open.iter().all(|a| a["disabled"] == json!(false) && a["reason"].is_null()));
+        assert_eq!(open[3]["value"], json!("/b/5"));
+        // Campo da regra fora da linha: falha fechada.
+        assert_eq!(row_actions(&actions, &row(json!({"id": 5}))).len(), 3);
     }
 
     #[test]

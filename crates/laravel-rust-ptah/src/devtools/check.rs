@@ -130,6 +130,25 @@ pub(crate) async fn inspect(table: &str, config: &Value, columns: &[ColumnInfo],
             form_fields.push(field);
         }
     }
+    for a in config.get("cols").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_object).filter(|c| c.get("colsTipo").map(scalar_text).as_deref() == Some("action")) {
+        let label = a.get("colsNomeLogico").map(scalar_text).unwrap_or_default();
+        match a.get("actionVisibleWhen") {
+            Some(Value::String(name)) if name.trim().starts_with('@') && crate::action_visibility::unregistered(name) => {
+                findings.push(f("warning", format!("action \"{label}\": actionVisibleWhen \"{}\" is not registered — the action stays hidden (register it with PtahServiceProvider::action_visibility)", name.trim())));
+            }
+            Some(Value::Array(rules)) => {
+                for rule in rules {
+                    if !crate::render::visibility_rule_valid(rule) {
+                        findings.push(f("warning", format!("action \"{label}\": actionVisibleWhen has an invalid rule {rule} — it never matches and the action stays hidden")));
+                    }
+                }
+            }
+            Some(Value::String(name)) if !name.trim().is_empty() && !name.trim().starts_with('@') => {
+                findings.push(f("warning", format!("action \"{label}\": actionVisibleWhen \"{name}\" is not a rule list nor an \"@Function\" — the action stays hidden")));
+            }
+            _ => {}
+        }
+    }
     for filter in config.get("customFilters").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_object) {
         let field = filter.get("field").map(scalar_text).unwrap_or_default();
         if field.is_empty() {

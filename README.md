@@ -212,6 +212,11 @@ providers.add(
 - `.lookup_source("Name", S)` (`ptah::SearchDropdownSource`): a searchdropdown in `service` mode.
 - `.cell_method("CellFormatter\\dateTime", f)`: the function behind a `colsMetodoCustom` (see
   [Computed cells](#computed-cells-colsmetodocustom)).
+- `.action_visibility("App\\CrudActions\\Financial\\PodeBaixarTitulo", |row| ...)`: the function behind an
+  `actionVisibleWhen: "@App\\CrudActions\\Financial\\PodeBaixarTitulo"`. It receives the row (without denied or
+  hidden columns) and returns `bool`; the name matches without the leading `@`/`\\` and case-insensitively.
+  Not registered (or panicking): the action stays hidden (fail closed) and a `tracing::warn!` is
+  logged once per name; `ptah:check` warns about it.
 - `AuthOptions`: `home(..)` (default `/dashboard`), `remember_me(bool)`, `two_factor(bool)`,
   `session_protection(bool)` (all `true`), `profile_photo_disk(..)` (`public`), `dashboard(url)`
   (use the app's own dashboard), `locale(..)` (over `PTAH_LOCALE`; prefer the env).
@@ -265,9 +270,22 @@ The listing engine reads the same `crud_configs` keys as PHP and answers the sam
 - **Totals** (`totalizadores`), **group breaks** (`groupBreak`, `groupBreakPeriod`) with subtotals,
   **`groupBy`** + `groupByAggregates`.
 - **Row actions** (`colsTipo: action`: link, javascript, livewire → `action`, `%id%`/`%field%`,
-  confirmation, colour, icon, `actionPermission`), **bulk actions** (delete, restore, force delete and
+  confirmation, colour, icon, `actionPermission`, per-row visibility, see below), **bulk actions** (delete, restore, force delete and
   configured ones) and the **trash** (`trashed=1`). Extension: `"selectAllMatching": true` in the
   `bulk` body selects the whole listing (up to 1000).
+- **Per-row action visibility** (`actionVisibleWhen`): either a list of rules
+  `[{ "field", "condition", "value" }]` (all must match) or a text starting with `@` naming a
+  function registered with `.action_visibility(..)`. Conditions are those of `contitionStyles`
+  (`==`, `!=` as text; `>`, `<`, `>=`, `<=` as numbers; `*`; aliases `eq`, `ne`, `lt`, `gt`, `lte`,
+  `gte`, `=`, `always`, `any`, `true`) plus `in` / `not in` (aliases `not_in`, `nin`), whose `value` is
+  a list or a comma-separated text, compared as text. It fails closed: a field missing from the row
+  (including denied or hidden columns), an invalid condition or an unregistered function hides the
+  action. The listing reads every column of the table, so a rule may use a column that is not
+  shown. `actionWhenHidden: "disable"` keeps the action in the row's `actions` JSON with
+  `"disabled": true`, `"value": ""` (nothing executable reaches the browser) and `"reason"` (from
+  `actionDisabledReason`, else the `row_action_unavailable` message); otherwise (`"hide"`, the
+  default) it is left out. Every action carries `"disabled"` and `"reason"` (`false` / `null` when
+  visible).
 - **Preferences** per user and table in `user_preferences` (`crud.{table}`, PHP's 2.3.0 format):
   columns (visible, order, widths), view mode, density, page size, page, sort, search history, saved
   filters; `restore=1` reopens where the user left off, `remember=1` saves what the request applied.

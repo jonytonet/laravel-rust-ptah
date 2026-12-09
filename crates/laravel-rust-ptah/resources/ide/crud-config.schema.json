@@ -162,6 +162,25 @@
                     "actionConfirm": {
                         "type": "boolean"
                     },
+                    "actionVisibleWhen": {
+                        "type": [
+                            "array",
+                            "string"
+                        ],
+                        "description": "Show the action only when the row matches: a list of {field, condition, value} rules (all must match; conditions ==, !=, >, <, >=, <=, *, in, not in) or \"@Function\" registered with PtahServiceProvider::action_visibility. Fails closed"
+                    },
+                    "actionWhenHidden": {
+                        "type": "string",
+                        "enum": [
+                            "hide",
+                            "disable"
+                        ],
+                        "description": "When the rule says no: hide the action (default) or keep it disabled"
+                    },
+                    "actionDisabledReason": {
+                        "type": "string",
+                        "description": "The title of the disabled button"
+                    },
                     "colsAlign": {
                         "description": "Read by the runtime — see docs/Configuration.md"
                     },
@@ -420,6 +439,9 @@
                                 "actionIcon",
                                 "actionColor",
                                 "actionConfirm",
+                                "actionVisibleWhen",
+                                "actionWhenHidden",
+                                "actionDisabledReason",
                                 "colsAlign",
                                 "colsCellClass",
                                 "colsCellIcon",

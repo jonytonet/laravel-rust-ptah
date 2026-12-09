@@ -11,6 +11,19 @@ Rust leaves beta.
 
 ## [Unreleased]
 
+### Added
+
+- **Per-row action visibility** (`actionVisibleWhen`, `actionWhenHidden`, `actionDisabledReason` on a
+  `colsTipo: "action"` column), the same contract as ptah PHP and `@ptah-ui/kit`: a list of
+  `{field, condition, value}` rules (AND; the `contitionStyles` conditions plus `in` / `not in`,
+  aliases `not_in` / `nin`) or an `"@Function"` registered with the new
+  `PtahServiceProvider::action_visibility`. Fails closed (missing field, denied or hidden column,
+  invalid condition, unregistered function: the action is not shown; unregistered names are logged
+  once and flagged by `ptah:check`). `actionWhenHidden: "disable"` keeps the action, disabled, with an
+  empty `value` and a `reason` (`actionDisabledReason`, else the new `row_action_unavailable`
+  message). Each action in a row's `actions` JSON now carries `disabled` and `reason`. The config
+  editor, the config CLI and the JSON schema accept the three keys.
+
 ## [0.2.2] - 2026-12-09
 
 ### Fixed
