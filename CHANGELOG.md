@@ -11,6 +11,8 @@ Rust leaves beta.
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-09
+
 ### Fixed
 
 - **Option order without `colsSelectOrder`**: the order now falls back to the `value`s of
