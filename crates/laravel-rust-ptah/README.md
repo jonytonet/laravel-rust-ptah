@@ -248,7 +248,9 @@ The listing engine reads the same `crud_configs` keys as PHP and answers the sam
   empty, has value; `4,5` and `4.5` both read; a value that is not a number matches nothing), select
   (is / is not; `colsFilterMultiple`: any of / none of), searchdropdown, dates `_start/_end` (and the
   legacy `_from/_to`) with an operator per end, quick dates (`quickDateColumn`), `customFilters`
-  (direct, `whereHas`, `aggregate`; `type` or the alias `colsFilterType`), link filters `?f[...]`,
+  (direct, `whereHas`, `aggregate`; `type` or the alias `colsFilterType`), link filters `?f[...]`
+  (the banner's `/filters/url` sends each value as the option's label and the operator in words:
+  `except Delivered, Cancelled`),
   advanced search, "filter by this value", saved filters. Money in cents (`colsRendererCents`) is
   filtered in currency units; `colsMaskTransform`/`colsMask` normalize what is typed.
 - **Relations without models**: `colsRelacao` (dotted = nested), `colsRelacaoExibe`,
@@ -264,7 +266,9 @@ The listing engine reads the same `crud_configs` keys as PHP and answers the sam
   `pc-hexbadge` with a readable ink), boolean, money, date, datetime, link, image, truncate, number,
   progress, rating, color, code, filesize, duration, qrcode, the legacy `colsHelper`, `colsCellStyle`
   (with `{{column}}`), `colsCellClass`, `colsCellIcon`, `contitionStyles` (rows and cards; the front
-  end picks a readable text colour and the `--pc-row-ink` of the row's buttons), `configLinkLinha`.
+  end picks a readable text colour and the `--pc-row-ink` of the row's buttons), `configLinkLinha`
+  (`/pets/%pet_id%`: `%field%` filled and URL-encoded like a link action, never a hidden column; a
+  field that comes out empty leaves the row without a link).
 - **Computed cells** (`colsMetodoCustom`): a function of the app (see
   [below](#computed-cells-colsmetodocustom)).
 - **Totals** (`totalizadores`), **group breaks** (`groupBreak`, `groupBreakPeriod`) with subtotals,

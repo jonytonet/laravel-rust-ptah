@@ -298,11 +298,13 @@ pub async fn filters_url(Params(key): Params<String>, request: Request) -> larav
                 Some(v) => vec![v.clone()],
                 None => Vec::new(),
             };
-            let value = items.iter().filter(|v| matches!(v, Value::String(_) | Value::Number(_) | Value::Bool(_))).map(scalar_text).collect::<Vec<_>>().join(", ");
+            let op = spec.get("op").map_or_else(|| "=".to_owned(), scalar_text);
+            // O texto da faixa (PHP 1.70.1): rotulo das opcoes e operador por extenso.
+            let value = crate::render::url_filter_text(crud.cfg.find(field), &op, &items);
             json!({
                 "field": field,
                 "label": crud.cfg.find(field).map_or_else(|| field.clone(), |c| c.label.clone()),
-                "op": spec.get("op").map_or_else(|| "=".to_owned(), scalar_text),
+                "op": op,
                 "value": value,
             })
         })

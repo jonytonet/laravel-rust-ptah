@@ -12,6 +12,17 @@ Rust leaves beta.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`%field%` in the row link** (`configLinkLinha`): only `%id%` was replaced, so `/pets/%pet_id%`
+  was followed literally. It is now filled like a link row action (`fill_row_template`: URL-encoded,
+  never a hidden or denied column), and a field that comes out empty or null leaves the row without
+  a link — as ptah PHP 1.70.1. A `false` field fills as `0` in both.
+- **The link filters banner showed the stored values**: `/filters/url` now sends, in `value`, each
+  value as the option's label (`colsRendererBadges`, then `colsSelect`; Yes/No on a boolean column)
+  and the operator in words (`except …` for `!=` / `NOT IN`, `contains …`, `a – b`), as ptah PHP
+  1.70.1.
+
 ## [0.3.0] - 2026-12-09
 
 ### Added

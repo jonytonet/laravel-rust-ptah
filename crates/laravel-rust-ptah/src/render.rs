@@ -580,15 +580,7 @@ pub fn row_actions(actions: &[&Map<String, Value>], row: &Map<String, Value>) ->
         }
         if kind == "link" {
             // %coluna% so num link, codificado; nunca um atributo escondido.
-            value = replace_fields(&value, |name| {
-                if crate::config::HIDDEN.contains(&name) {
-                    return String::new();
-                }
-                match row.get(name) {
-                    Some(v @ (Value::String(_) | Value::Number(_) | Value::Bool(_))) => raw_url_encode(&scalar_text(v)),
-                    _ => String::new(),
-                }
-            });
+            value = fill_row_template(&value, row, false).unwrap_or_default();
             if !safe_url(&value) {
                 value = "#".into();
             }
@@ -666,14 +658,79 @@ fn raw_url_encode(text: &str) -> String {
     out
 }
 
-/// `configLinkLinha`: so `%id%`; um esquema que poderia rodar algo derruba o link (null).
+/// `%campo%` de um modelo de URL a partir da linha (o `RowTemplate` do PHP 1.70.1): o valor
+/// codificado (`rawurlencode`; booleano `1`/`0`), vazio para uma coluna escondida ou ausente da
+/// linha (as negadas ja sairam em `visible_row`). Com `null_on_empty`, um campo vazio da `None`.
+pub fn fill_row_template(template: &str, row: &Map<String, Value>, null_on_empty: bool) -> Option<String> {
+    let mut empty = false;
+    let filled = replace_fields(template, |name| {
+        let text = if crate::config::HIDDEN.contains(&name) {
+            String::new()
+        } else {
+            match row.get(name) {
+                Some(Value::Bool(b)) => if *b { "1".into() } else { "0".into() },
+                Some(v @ (Value::String(_) | Value::Number(_))) => scalar_text(v),
+                _ => String::new(),
+            }
+        };
+        if text.is_empty() {
+            empty = true;
+        }
+        raw_url_encode(&text)
+    });
+    (!(null_on_empty && empty)).then_some(filled)
+}
+
+/// O texto de um filtro do link (`?f[...]`) na faixa, como o `UrlFilterText` do PHP 1.70.1: cada
+/// valor com o rotulo da opcao (`colsRendererBadges`, depois `colsSelect`; Sim/Nao numa coluna
+/// booleana) e o operador por extenso (`exceto`, `contem`, `a – b`). Sem rotulo, o valor cru.
+pub fn url_filter_text(col: Option<&Col>, op: &str, items: &[Value]) -> String {
+    let labels: Vec<String> = items.iter().filter(|v| matches!(v, Value::String(_) | Value::Number(_) | Value::Bool(_))).map(|v| option_label(col, v)).collect();
+    let list = labels.join(", ");
+    match op.trim().to_uppercase().as_str() {
+        "!=" | "<>" | "NOT IN" => format!("{} {list}", t("url_filter_except")),
+        "LIKE" => format!("{} {list}", t("url_filter_contains")),
+        "NOT LIKE" => format!("{} {list}", t("url_filter_not_contains")),
+        op @ (">" | ">=" | "<" | "<=") => format!("{op} {list}"),
+        "BETWEEN" => labels.join(" – "),
+        _ => list,
+    }
+}
+
+fn option_label(col: Option<&Col>, value: &Value) -> String {
+    let text = match value {
+        Value::Bool(b) => if *b { "1".into() } else { "0".into() },
+        other => scalar_text(other),
+    };
+    let Some(col) = col else { return text };
+    let boolean = col.renderer.as_deref() == Some("boolean") || col.text("colsHelper") == "yesOrNot" || col.kind == "boolean";
+    if boolean {
+        let yes = ["1", "true", "s", "yes", "sim"].contains(&text.to_lowercase().as_str());
+        return t(if yes { "bool_yes" } else { "bool_no" }).to_owned();
+    }
+    if let Some(badges) = col.raw.get("colsRendererBadges").and_then(Value::as_array) {
+        for badge in badges {
+            let label = badge.get("label").map(scalar_text).unwrap_or_default();
+            if badge.get("value").map(scalar_text).as_deref() == Some(text.as_str()) && !label.is_empty() {
+                return label;
+            }
+        }
+    }
+    if let Some((label, _)) = col.options.iter().flatten().find(|(_, v)| *v == text) {
+        return label.clone();
+    }
+    text
+}
+
+/// `configLinkLinha` (1.70.1 do PHP): `%campo%` como numa acao `link`; um campo vazio, ou a linha sem
+/// id, deixa a linha sem link (nunca `/clients/`); um esquema que poderia rodar algo derruba o link.
 pub fn row_link(cfg: &ScreenConfig, row: &Map<String, Value>) -> Option<String> {
     let template = cfg.key("configLinkLinha")?.as_str()?;
     let id = row.get("id").map(scalar_text).unwrap_or_default();
-    if template.is_empty() || id.is_empty() || id == "0" {
+    if template.trim().is_empty() || id.is_empty() || id == "0" {
         return None;
     }
-    let link = template.replace("%id%", &id);
+    let link = fill_row_template(template, row, true)?;
     (safe_url(&link) && !link.is_empty()).then_some(link)
 }
 
@@ -888,6 +945,30 @@ mod tests {
     }
 
     #[test]
+    fn texto_da_faixa_de_filtros_do_link() {
+        let cfg = crate::config::build(
+            &Screen::new("t", "t"),
+            &[("id".into(), "bigint".into(), "NO".into()), ("status".into(), "text".into(), "NO".into()), ("kind".into(), "text".into(), "NO".into()), ("active".into(), "boolean".into(), "NO".into())],
+            json!({"cols": [
+                {"colsNomeFisico": "status", "colsTipo": "select", "colsRenderer": "badge", "colsRendererBadges": [
+                    {"value": "pending", "label": "Pendente"}, {"value": "partial", "label": "Parcial"}, {"value": "done", "label": "Aplicada"}]},
+                {"colsNomeFisico": "kind", "colsTipo": "select", "colsSelect": {"Ativo": "A", "Inativo": "I"}},
+                {"colsNomeFisico": "active", "colsRenderer": "boolean"}
+            ]}),
+        );
+        let status = cfg.find("status");
+        assert_eq!(url_filter_text(status, "IN", &[json!("pending"), json!("partial"), json!("overdue")]), "Pendente, Parcial, overdue");
+        assert_eq!(url_filter_text(status, "NOT IN", &[json!("done")]), format!("{} Aplicada", t("url_filter_except")));
+        assert_eq!(url_filter_text(status, "!=", &[json!("pending")]), format!("{} Pendente", t("url_filter_except")));
+        assert_eq!(url_filter_text(cfg.find("kind"), "=", &[json!("I")]), "Inativo");
+        assert_eq!(url_filter_text(cfg.find("active"), "=", &[json!("1")]), t("bool_yes"));
+        assert_eq!(url_filter_text(cfg.find("active"), "=", &[json!(0)]), t("bool_no"));
+        assert_eq!(url_filter_text(None, "BETWEEN", &[json!("10"), json!("50")]), "10 – 50");
+        assert_eq!(url_filter_text(None, "LIKE", &[json!("acme")]), format!("{} acme", t("url_filter_contains")));
+        assert_eq!(url_filter_text(None, ">=", &[json!(3)]), ">= 3");
+    }
+
+    #[test]
     fn estilo_da_linha_acoes_e_link() {
         let cfg = crate::config::build(
             &Screen::new("t", "t"),
@@ -906,6 +987,14 @@ mod tests {
         assert_eq!(row_style(&cfg, &row(json!({"status": "ok", "total": "1000.00"}))).as_deref(), Some("font-weight:600"));
         assert_eq!(row_style(&cfg, &row(json!({"status": "ok", "total": "1"}))), None);
         assert_eq!(row_link(&cfg, &row(json!({"id": 3}))).as_deref(), Some("/orders/3"));
+        // %campo% no link da linha; campo vazio, nulo ou ausente: sem link (PHP 1.70.1).
+        let pets = crate::config::build(&Screen::new("t", "t"), &[("id".into(), "bigint".into(), "NO".into())], json!({"cols": [{"colsNomeFisico": "id"}], "configLinkLinha": "/pets/%pet_id%?n=%name%"}));
+        assert_eq!(row_link(&pets, &row(json!({"id": 1, "pet_id": 42, "name": "V8 & raiva"}))).as_deref(), Some("/pets/42?n=V8%20%26%20raiva"));
+        assert_eq!(row_link(&pets, &row(json!({"id": 1, "pet_id": null, "name": "x"}))), None);
+        assert_eq!(row_link(&pets, &row(json!({"id": 1, "name": "x"}))), None);
+        assert_eq!(row_link(&pets, &row(json!({"id": 1, "pet_id": "", "name": "x"}))), None);
+        assert_eq!(fill_row_template("/f/%f%", &row(json!({"f": false})), true).as_deref(), Some("/f/0"));
+        assert_eq!(fill_row_template("/s/%password%", &row(json!({"password": "x"})), true), None, "nunca um atributo escondido");
 
         let a1 = json!({"colsNomeLogico": "Ver", "actionType": "link", "actionValue": "/x/%id%?n=%name%&p=%password%", "actionIcon": "bx-show", "actionConfirm": "sim"});
         let a2 = json!({"colsNomeLogico": "JS", "actionType": "link", "actionValue": "javascript:alert(%id%)"});
