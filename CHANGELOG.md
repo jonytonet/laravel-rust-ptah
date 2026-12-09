@@ -12,6 +12,8 @@ Rust leaves beta.
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-09
+
 ### Fixed
 
 - **`%field%` in the row link** (`configLinkLinha`): only `%id%` was replaced, so `/pets/%pet_id%`
