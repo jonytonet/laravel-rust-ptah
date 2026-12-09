@@ -52,10 +52,22 @@ fn strings(value: Option<&Value>) -> Vec<String> {
 
 // ── O que esta ligado ───────────────────────────────────────────────────────
 
-/// (rotulo, valor) das opcoes do campo do kanban, na ordem do `colsSelect`.
+/// (rotulo, valor) das opcoes do campo do kanban, na ordem das opcoes; `kanbanConfig.columns` (uma
+/// lista de valores) poe as colunas que nomeia primeiro, nessa ordem (1.69.3 do PHP).
 pub(crate) fn kanban_options(cfg: &ScreenConfig) -> Vec<(String, String)> {
     let field = text_of(cfg, "kanbanConfig", "field");
-    cfg.cols.iter().find(|c| c.field == field).and_then(|c| c.options.clone()).unwrap_or_default()
+    let mut options = cfg.cols.iter().find(|c| c.field == field).and_then(|c| c.options.clone()).unwrap_or_default();
+    if let Some(Value::Array(wanted)) = section(cfg, "kanbanConfig").and_then(|s| s.get("columns")) {
+        let mut ordered = Vec::with_capacity(options.len());
+        for key in wanted.iter().map(scalar_text) {
+            if let Some(at) = options.iter().position(|(l, v)| *v == key || *l == key) {
+                ordered.push(options.remove(at));
+            }
+        }
+        ordered.append(&mut options);
+        options = ordered;
+    }
+    options
 }
 
 /// `kanbanEnabled`: o campo, com opcoes, nao negado (e uma coluna da tabela).
@@ -496,6 +508,17 @@ mod tests {
             "kanbanConfig": {"field": "status", "locked": ["done"], "transitions": {"open": ["doing"], "doing": ["open", "done"]}},
             "calendarConfig": {"start": "due_on", "end": "ends_on"},
         }))
+    }
+
+    #[test]
+    fn kanban_columns_ordena_o_quadro() {
+        // kanbanConfig.columns poe as nomeadas primeiro (1.69.3 do PHP); o resto fica na ordem das opcoes.
+        let ordered = cfg(json!({
+            "cols": [{"colsNomeFisico": "status", "colsTipo": "select", "colsSelect": {"Feito": "done", "Aberto": "open", "Fazendo": "doing"}}],
+            "kanbanConfig": {"field": "status", "columns": ["open", "doing"]},
+        }));
+        let values: Vec<String> = kanban_options(&ordered).into_iter().map(|(_, v)| v).collect();
+        assert_eq!(values, ["open", "doing", "done"]);
     }
 
     #[test]

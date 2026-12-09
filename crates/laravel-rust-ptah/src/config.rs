@@ -304,7 +304,7 @@ pub fn build(screen: &Screen, columns: &[(String, String, String)], stored: Valu
                     placeholder: non_empty(text(c, "colsPlaceholder")),
                     block: non_empty(text(c, "colsFormBlock")),
                     default: c.get("colsDefaultValue").cloned().filter(|v| !v.is_null()),
-                    options: select_options(c.get("colsSelect"), c.get("colsSelectOrder")),
+                    options: select_options(c.get("colsSelect"), option_order(c).as_ref()),
                     rules: c
                         .get("colsValidations")
                         .and_then(Value::as_array)
@@ -384,6 +384,17 @@ pub fn build(screen: &Screen, columns: &[(String, String, String)], stored: Valu
         },
         unhashed: screen.unhashed.clone(),
     }
+}
+
+/// A ordem das opcoes (`SelectOptions::ordered` do PHP 1.69.3): `colsSelectOrder` e, sem ela, os
+/// `value` de `colsRendererBadges` (uma lista, que o banco nao reordena).
+pub(crate) fn option_order(c: &Value) -> Option<Value> {
+    if let Some(order) = c.get("colsSelectOrder").filter(|o| o.as_array().is_some_and(|a| !a.is_empty())) {
+        return Some(order.clone());
+    }
+    let badges = c.get("colsRendererBadges")?.as_array()?;
+    let values: Vec<Value> = badges.iter().filter_map(|b| b.get("value").filter(|v| matches!(v, Value::String(_) | Value::Number(_) | Value::Bool(_))).cloned()).collect();
+    (!values.is_empty()).then_some(Value::Array(values))
 }
 
 /// `colsSelect` como lista (rotulo, valor), NA ORDEM configurada (SelectOptions do PHP).
@@ -623,5 +634,11 @@ mod tests {
         assert_eq!(labels(select_options(Some(&json!(["open", 2])), None)), ["Open=open", "2=2"]);
         assert_eq!(labels(select_options(Some(&json!("open:Aberto: urgente,closed")), None)), ["Aberto: urgente=open", "Closed=closed"]);
         assert!(select_options(Some(&json!({})), None).is_none());
+        // Sem colsSelectOrder, a ordem dos badges (uma lista; o banco reordena o mapa).
+        let col = json!({"colsSelect": {"Pronto": "ready", "Entregue": "delivered", "Aguardando pagamento": "pending"},
+            "colsRendererBadges": [{"value": "pending"}, {"value": "ready"}, {"value": "delivered"}]});
+        assert_eq!(labels(select_options(col.get("colsSelect"), option_order(&col).as_ref())), ["Aguardando pagamento=pending", "Pronto=ready", "Entregue=delivered"]);
+        let both = json!({"colsSelectOrder": ["delivered"], "colsRendererBadges": [{"value": "pending"}]});
+        assert_eq!(option_order(&both), Some(json!(["delivered"])), "colsSelectOrder vence os badges");
     }
 }

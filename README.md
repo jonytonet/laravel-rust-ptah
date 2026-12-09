@@ -359,8 +359,9 @@ PtahServiceProvider::new()
   dependent searchdropdowns.
 - **Required (`*`)**: `colsRequired`, or a NOT NULL column without DEFAULT (PHP's `fieldIsRequired`).
   A NOT NULL boolean is a `switch`; a new form opens with the column's DEFAULT.
-- **Select order**: `colsSelectOrder` (written on every save, since jsonb reorders keys) or
-  `colsSelect` as a list.
+- **Select order**: `colsSelectOrder` (written on every save, since jsonb reorders keys), then the
+  `value`s of `colsRendererBadges`, then `colsSelect` as a list. The board follows the same order;
+  `kanbanConfig.columns` (a list of values) sets its own.
 - **Rules** (`colsValidations`): min, max, minLength, maxLength, digits, digitsBetween, between, in,
   notIn, email, url, integer, numeric, alpha, alphaNum, regex, after/before (date, `today`,
   `tomorrow`, `yesterday`), confirmed, `unique:table,column[,ignore]`, dateFormat, cpf, cnpj, phone,

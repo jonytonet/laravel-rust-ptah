@@ -341,7 +341,7 @@ impl Editor {
         for col in cols.iter_mut() {
             let Some(c) = col.as_object_mut() else { continue };
             if matches!(c.get("colsSelect"), Some(Value::Object(_) | Value::Array(_))) {
-                let options = crate::config::select_options(c.get("colsSelect"), c.get("colsSelectOrder")).unwrap_or_default();
+                let options = crate::config::select_options(c.get("colsSelect"), crate::config::option_order(&Value::Object(c.clone())).as_ref()).unwrap_or_default();
                 let text: Vec<String> = options.iter().map(|(label, value)| format!("{label};{value}")).collect();
                 c.insert("colsSelect".into(), json!(text.join(";;")));
             }

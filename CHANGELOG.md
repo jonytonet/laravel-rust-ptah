@@ -11,6 +11,18 @@ Rust leaves beta.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Option order without `colsSelectOrder`**: the order now falls back to the `value`s of
+  `colsRendererBadges` (a list, which the database does not re-order) before the map's own order —
+  the same precedence as ptah PHP 1.69.3 (`SelectOptions::ordered`). The config editor opens the
+  options in that order.
+
+### Added
+
+- `kanbanConfig.columns`: the board's own column order (a list of values; the rest follow), as ptah
+  PHP 1.69.3.
+
 ## [0.2.1] - 2026-12-08
 
 Found while porting a real app (44 screens) from ptah PHP and comparing both sides on the same
