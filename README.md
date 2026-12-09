@@ -36,7 +36,7 @@ laravel new my-app --rust
 cd my-app
 
 # 2. The crate
-cargo add laravel-rust-ptah        # or, in Cargo.toml: laravel-rust-ptah = "0.2"
+cargo add laravel-rust-ptah        # or, in Cargo.toml: laravel-rust-ptah = "0.3"
 ```
 
 3. Register the provider in `src/app.rs` (a package's commands only exist once its provider is
@@ -833,10 +833,13 @@ The Laravel for Rust 0.1.4 skeleton is React only (there is no Vue starter). `la
 - **0.2.x** — Laravel for Rust 0.2.x (`laravel-rust = ">=0.2, <0.3"`) and `colsMetodoCustom`. Laravel
   for Rust 0.2 changed `laravel::db::migrations!` in a way no single crate version can build on both,
   so 0.1.x stays for apps on Laravel for Rust 0.1.
+- **0.3.x** — still Laravel for Rust 0.2.x; adds `PtahServiceProvider::action_visibility` (per-row
+  action visibility). Nothing to change in an app: set `laravel-rust-ptah = "0.3"` and `cargo update`.
 - **1.0** — when Laravel for Rust leaves beta.
 
-Depend on `laravel-rust-ptah = "0.2"` (not an exact `=0.2.0`: `ptah:upgrade-check` warns about it).
-**From 0.1:** set `laravel-rust = "0.2"` and `laravel-rust-ptah = "0.2"`, follow Laravel for Rust's
+Depend on `laravel-rust-ptah = "0.3"` (not an exact `=0.3.0`: `ptah:upgrade-check` warns about it).
+**From 0.2:** set `laravel-rust-ptah = "0.3"`, then `cargo update`.
+**From 0.1:** set `laravel-rust = "0.2"` and `laravel-rust-ptah = "0.3"`, follow Laravel for Rust's
 upgrade guide (`docs/upgrade.md` of the `laravel-rust` crate: in `src/app.rs`,
 `laravel::db::migrations!(fn migrations = "database/migrations");` at module level and
 `.with_migrations(migrations())`), then `cargo update`.
