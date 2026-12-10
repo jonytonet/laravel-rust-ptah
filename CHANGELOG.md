@@ -12,6 +12,8 @@ Rust leaves beta.
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-10
+
 ### Added
 
 - **`urlFiltersTitle`**: the screen's own title for the link filters banner. `/filters/url` now
