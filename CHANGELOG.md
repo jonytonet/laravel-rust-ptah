@@ -12,6 +12,13 @@ Rust leaves beta.
 
 ## [Unreleased]
 
+### Added
+
+- **`urlFiltersTitle`**: the screen's own title for the link filters banner. `/filters/url` now
+  answers `{ data, title }` (`title` trimmed, null when not set) and the config editor reads and
+  writes it, as ptah PHP 1.71.0. Shown by `@ptah-ui/kit` 0.2.1; an older kit keeps the default
+  words.
+
 ## [0.3.1] - 2026-12-09
 
 ### Fixed

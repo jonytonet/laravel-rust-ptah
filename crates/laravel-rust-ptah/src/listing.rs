@@ -309,7 +309,9 @@ pub async fn filters_url(Params(key): Params<String>, request: Request) -> larav
             })
         })
         .collect();
-    Ok(Json(json!({ "data": data })))
+    // O titulo da faixa desta tela (urlFiltersTitle, PHP 1.71.0); null: o padrao do cliente.
+    let title = crate::render::url_filters_title(&crud.cfg);
+    Ok(Json(json!({ "data": data, "title": title })))
 }
 
 pub async fn filters_by_cell(Params(key): Params<String>, request: Request) -> laravel::Result<Response> {

@@ -734,6 +734,13 @@ pub fn row_link(cfg: &ScreenConfig, row: &Map<String, Value>) -> Option<String> 
     (safe_url(&link) && !link.is_empty()).then_some(link)
 }
 
+/// `urlFiltersTitle` (1.71.0 do PHP): o titulo da faixa "Filtros do link" desta tela, aparado; vazio
+/// ou nao texto: `None`, e o cliente usa o padrao.
+pub fn url_filters_title(cfg: &ScreenConfig) -> Option<String> {
+    let title = cfg.key("urlFiltersTitle")?.as_str()?.trim();
+    (!title.is_empty()).then(|| title.to_owned())
+}
+
 // ── Totais ──────────────────────────────────────────────────────────────────
 
 /// Um total ou subtotal como o rodape do PHP escreve (`totalText`).
@@ -995,6 +1002,13 @@ mod tests {
         assert_eq!(row_link(&pets, &row(json!({"id": 1, "pet_id": "", "name": "x"}))), None);
         assert_eq!(fill_row_template("/f/%f%", &row(json!({"f": false})), true).as_deref(), Some("/f/0"));
         assert_eq!(fill_row_template("/s/%password%", &row(json!({"password": "x"})), true), None, "nunca um atributo escondido");
+
+        // urlFiltersTitle (PHP 1.71.0): aparado; vazio ou nao texto, o padrao do cliente.
+        let titled = |v: Value| crate::config::build(&Screen::new("t", "t"), &[("id".into(), "bigint".into(), "NO".into())], json!({"cols": [{"colsNomeFisico": "id"}], "urlFiltersTitle": v}));
+        assert_eq!(url_filters_title(&titled(json!("  Títulos em aberto "))).as_deref(), Some("Títulos em aberto"));
+        assert_eq!(url_filters_title(&titled(json!("   "))), None);
+        assert_eq!(url_filters_title(&titled(json!(["x"]))), None);
+        assert_eq!(url_filters_title(&pets), None);
 
         let a1 = json!({"colsNomeLogico": "Ver", "actionType": "link", "actionValue": "/x/%id%?n=%name%&p=%password%", "actionIcon": "bx-show", "actionConfirm": "sim"});
         let a2 = json!({"colsNomeLogico": "JS", "actionType": "link", "actionValue": "javascript:alert(%id%)"});

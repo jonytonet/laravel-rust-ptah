@@ -32,11 +32,12 @@ enum Kind {
 }
 
 /// As configuracoes escalares do editor (abas Geral, Permissoes e Hooks), com o tipo.
-const SETTINGS: [(&str, Kind); 50] = [
+const SETTINGS: [(&str, Kind); 51] = [
     ("displayName", Kind::Str),
     ("displayNameSingular", Kind::Str),
     ("displayNameGender", Kind::Str),
     ("configLinkLinha", Kind::Str),
+    ("urlFiltersTitle", Kind::Str),
     ("tableClass", Kind::Str),
     ("theadClass", Kind::Str),
     ("uiCompactMode", Kind::Bool),
@@ -394,6 +395,7 @@ impl Editor {
         self.set("calendarStart", json!(s(&calendar, "start")));
         self.set("calendarEnd", json!(s(&calendar, "end")));
         self.set("configLinkLinha", json!(s(cfg, "configLinkLinha")));
+        self.set("urlFiltersTitle", json!(cfg.get("urlFiltersTitle").and_then(Value::as_str).unwrap_or_default()));
         self.set("tableClass", json!(s(cfg, "tableClass")));
         self.set("theadClass", json!(s(cfg, "theadClass")));
 
@@ -969,6 +971,8 @@ impl Editor {
         );
         put("crud", existing.get("crud").filter(|v| !v.is_null()).cloned().unwrap_or_else(|| json!(self.entity)));
         put("configLinkLinha", json!(self.st("configLinkLinha")));
+        let title = self.st("urlFiltersTitle").trim().to_owned();
+        put("urlFiltersTitle", if title.is_empty() { Value::Null } else { json!(title) });
         put("tableClass", json!(self.st("tableClass")));
         put("theadClass", json!(self.st("theadClass")));
         put("cols", Value::Array(self.fields_for_db()));
@@ -1616,7 +1620,7 @@ mod tests {
         assert_eq!(st["hookBeforeCreate"], "@X");
         assert_eq!(st["featureFormDraft"], false);
         assert_eq!(st["cacheTtl"], 300);
-        assert_eq!(st.as_object().unwrap().len(), 50);
+        assert_eq!(st.as_object().unwrap().len(), 51);
         // Sem permissionIdentifier: page + o crud.
         let e = editor(json!({"crud": "Catalog/Product"}));
         assert_eq!(e.document()["settings"]["permissionIdentifier"], "pageProduct");

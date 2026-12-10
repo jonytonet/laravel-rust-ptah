@@ -250,7 +250,7 @@ The listing engine reads the same `crud_configs` keys as PHP and answers the sam
   legacy `_from/_to`) with an operator per end, quick dates (`quickDateColumn`), `customFilters`
   (direct, `whereHas`, `aggregate`; `type` or the alias `colsFilterType`), link filters `?f[...]`
   (the banner's `/filters/url` sends each value as the option's label and the operator in words:
-  `except Delivered, Cancelled`),
+  `except Delivered, Cancelled`; `urlFiltersTitle` names the banner),
   advanced search, "filter by this value", saved filters. Money in cents (`colsRendererCents`) is
   filtered in currency units; `colsMaskTransform`/`colsMask` normalize what is typed.
 - **Relations without models**: `colsRelacao` (dotted = nested), `colsRelacaoExibe`,
