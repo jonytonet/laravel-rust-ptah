@@ -105,7 +105,16 @@ impl Editing {
                 if existing.get("colsNomeFisico") != Some(&name) {
                     continue;
                 }
+                // Uma acao e uma coluna do campo `id`: `--column=id:...` nao fala dela.
+                let is_action = |kind: Option<&Value>| kind.and_then(Value::as_str) == Some("action");
+                if is_action(existing.get("colsTipo")) && !is_action(column.get("colsTipo")) {
+                    continue;
+                }
                 let target = existing.as_object_mut().expect("coluna");
+                // A ordem das opcoes de antes ordenaria as novas; o `write` grava a delas.
+                if column.contains_key("colsSelect") {
+                    target.remove("colsSelectOrder");
+                }
                 for (k, v) in column {
                     if explicit.is_none_or(|e| e.iter().any(|x| *x == k)) {
                         target.insert(k, v);
@@ -473,5 +482,38 @@ mod tests {
         assert_eq!(e.upsert_action(&a), "added");
         assert_eq!(e.upsert_action(&a), "updated");
         assert_eq!(e.summary(), [3, 1, 0, 0, 0]);
+    }
+
+    #[test]
+    fn upsert_aplica_o_modificador_que_diz_um_padrao() {
+        let mut e = Editing::new(json!({"cols": [{"colsNomeFisico": "status", "colsTipo": "text", "colsAlign": "text-end", "colsRequired": true, "colsIsFilterable": false, "colsVisibleList": false}]}));
+        let p = parsers::parse_column("status:text:nullable:filterable:align=text-start");
+        assert_eq!(e.upsert_column(p.column, Some(&p.explicit), &p.unknown), "updated");
+        let expected = json!({"colsNomeFisico": "status", "colsTipo": "text", "colsAlign": "text-start", "colsRequired": false, "colsIsFilterable": true, "colsVisibleList": false});
+        assert_eq!(e.config["cols"][0], expected, "o que nao foi dito (colsVisibleList) fica");
+    }
+
+    #[test]
+    fn upsert_de_opcoes_novas_nao_guarda_a_ordem_das_antigas() {
+        let mut e = Editing::new(json!({"cols": [{"colsNomeFisico": "status", "colsTipo": "select", "colsSelect": {"Aberto": "open", "Fechado": "closed"}, "colsSelectOrder": ["closed", "open"]}]}));
+        let p = parsers::parse_column("status:select:nullable");
+        e.upsert_column(p.column, Some(&p.explicit), &p.unknown);
+        assert_eq!(e.config["cols"][0]["colsSelectOrder"], json!(["closed", "open"]), "sem opcoes novas, a ordem fica");
+        let p = parsers::parse_column("status:select:options=open:Aberto,late:Atrasado,closed:Fechado");
+        e.upsert_column(p.column, Some(&p.explicit), &p.unknown);
+        let kept = crud_store::keep_select_order(&e.config);
+        assert_eq!(kept["cols"][0]["colsSelectOrder"], json!(["open", "late", "closed"]));
+    }
+
+    #[test]
+    fn coluna_do_campo_id_nao_troca_uma_acao() {
+        let mut e = Editing::new(json!({}));
+        e.upsert_action(&parsers::parse_action("Ver:link:/x/%id%").unwrap());
+        for expected in ["added", "updated"] {
+            let p = parsers::parse_column("id:number:label=Codigo");
+            assert_eq!(e.upsert_column(p.column, Some(&p.explicit), &p.unknown), expected);
+        }
+        assert_eq!(e.summary(), [2, 1, 0, 0, 0]);
+        assert_eq!((e.config["cols"][0]["colsNomeLogico"].as_str(), e.config["cols"][1]["colsTipo"].as_str()), (Some("Ver"), Some("number")));
     }
 }

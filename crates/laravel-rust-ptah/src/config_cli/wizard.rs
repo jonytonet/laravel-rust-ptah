@@ -182,6 +182,20 @@ pub(crate) async fn run(console: &mut Console, editing: &mut Editing, table: &st
     Ok(())
 }
 
+/// As opcoes de um select: `{rotulo: valor}`. Um valor vazio encerra.
+async fn ask_options(console: &mut Console) -> laravel::Result<Map<String, Value>> {
+    let mut options = Map::new();
+    while confirm(console, "Add option?", true).await? {
+        let value = ask(console, "Value", None).await?;
+        if value.is_empty() {
+            break;
+        }
+        let label = ask(console, "Label", Some(&crate::php::ucfirst(&value))).await?;
+        options.insert(label, json!(value));
+    }
+    Ok(options)
+}
+
 /// `ColumnWizard::run`.
 async fn column_wizard(console: &mut Console, existing: Option<Map<String, Value>>) -> laravel::Result<Option<Map<String, Value>>> {
     let mut existing = existing;
@@ -217,19 +231,30 @@ async fn column_wizard(console: &mut Console, existing: Option<Map<String, Value
         column.insert("colsVisibleList".into(), json!(confirm(console, "Visible in list?", flag(e, "colsVisibleList", true)).await?));
         column.insert("colsEditableForm".into(), json!(confirm(console, "Editable in form?", flag(e, "colsEditableForm", true)).await?));
 
+        // Um select sem opcoes e recusado ao gravar, e nada perguntava por elas.
+        if kind == "select" {
+            console.info("Enter the options:");
+            column.insert("colsSelect".into(), Value::Object(ask_options(console).await?));
+        }
         if confirm(console, "Configure renderer options?", true).await? {
             let renderer = choice(console, "Renderer type", &RENDERERS, &text(Some(&column), "colsRenderer").unwrap_or_else(|| "text".into())).await?;
             column.insert("colsRenderer".into(), json!(renderer));
             match renderer.as_str() {
                 "badge" | "pill" => {
                     console.info("Configure badge colors for each value:");
-                    let mut badges = Map::new();
+                    // Uma lista de {value, color, label}, o que o renderer le: o mapa
+                    // valor => cor de antes nunca era desenhado.
+                    let mut badges = Vec::new();
                     while confirm(console, "Add badge color mapping?", true).await? {
                         let value = ask(console, "Value", None).await?;
+                        if value.is_empty() {
+                            break;
+                        }
                         let color = choice(console, "Color", &BADGE_COLORS, BADGE_COLORS[0]).await?;
-                        badges.insert(value, json!(color));
+                        let label = ask(console, "Label", Some(&parsers::title(&value))).await?;
+                        badges.push(json!({"value": value, "color": color, "label": label}));
                     }
-                    column.insert("colsRendererBadges".into(), Value::Object(badges));
+                    column.insert("colsRendererBadges".into(), Value::Array(badges));
                 }
                 "money" => {
                     column.insert("colsRendererCurrency".into(), json!(choice(console, "Currency", &CURRENCIES, "BRL").await?));
@@ -390,13 +415,7 @@ async fn filter_wizard(console: &mut Console, existing: Option<Map<String, Value
         filter.insert("operator".into(), json!(operator));
         if kind == "select" {
             console.info("Enter filter options:");
-            let mut options = Map::new();
-            while confirm(console, "Add option?", true).await? {
-                let value = ask(console, "Value", None).await?;
-                let label = ask(console, "Label", Some(&crate::php::ucfirst(&value))).await?;
-                options.insert(label, json!(value));
-            }
-            filter.insert("colsSelect".into(), Value::Object(options));
+            filter.insert("colsSelect".into(), Value::Object(ask_options(console).await?));
         }
         if confirm(console, "Filter through relation (whereHas)?", false).await? {
             filter.insert("whereHas".into(), json!(ask(console, "Relation name", None).await?));
@@ -580,7 +599,63 @@ async fn permissions_wizard(console: &mut Console, existing: &Map<String, Value>
 
 #[cfg(test)]
 mod tests {
-    use super::keep_asking;
+    use super::*;
+    use laravel::console::clap;
+    use laravel::testing::MakesConsoleRequests;
+
+    /// So o assistente de coluna: imprime a coluna respondida.
+    #[derive(clap::Parser)]
+    #[command(name = "column-wizard")]
+    struct ColumnWizard;
+
+    #[laravel::console::command]
+    impl ColumnWizard {
+        async fn handle(self, console: &mut Console) -> laravel::Result<()> {
+            let column = column_wizard(console, None).await?.unwrap_or_default();
+            console.line(json!({"options": column["colsSelect"], "badges": column["colsRendererBadges"]}).to_string());
+            Ok(())
+        }
+    }
+
+    #[tokio::test]
+    async fn select_pergunta_as_opcoes_e_os_badges_sao_uma_lista() {
+        let app = laravel::Application::configure()
+            .replace_env(laravel::config::Env::default())
+            .with_commands(|commands, _| {
+                commands.add::<ColumnWizard>();
+            })
+            .create();
+        app.command("column-wizard")
+            .expects_question("Field name (physical column)", "status")
+            .expects_question("Label (display name)", "Status")
+            .expects_choice("Column type", "select".to_owned())
+            .expects_choice("Text alignment", "text-start".to_owned())
+            .expects_question("Column min-width (e.g., 120px, 20%, blank for none)", "")
+            .expects_question("Placeholder text", "")
+            .expects_question("Help text", "")
+            .expects_question("Default value", "")
+            .expects_confirmation("Save to database?", true)
+            .expects_confirmation("Required field?", false)
+            .expects_confirmation("Filterable?", true)
+            .expects_confirmation("Visible in list?", true)
+            .expects_confirmation("Editable in form?", true)
+            .expects_confirmation("Add option?", true)
+            .expects_question("Value", "open")
+            .expects_question("Label", "Aberto")
+            .expects_confirmation("Add option?", false)
+            .expects_confirmation("Configure renderer options?", true)
+            .expects_choice("Renderer type", "badge".to_owned())
+            .expects_confirmation("Add badge color mapping?", true)
+            .expects_question("Value", "open")
+            .expects_choice("Color", "green".to_owned())
+            .expects_question("Label", "")
+            .expects_confirmation("Add badge color mapping?", false)
+            .expects_confirmation("Add validation rules?", false)
+            .expects_confirmation("Save this column configuration?", true)
+            .await
+            .assert_successful()
+            .assert_output_contains(r#"{"options":{"Aberto":"open"},"badges":[{"value":"open","color":"green","label":"Open"}]}"#);
+    }
 
     #[test]
     fn sem_interacao_o_laco_de_colunas_termina() {

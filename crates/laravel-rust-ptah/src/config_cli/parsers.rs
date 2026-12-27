@@ -150,21 +150,25 @@ pub fn parse_column(definition: &str) -> ParsedColumn {
     config.insert("colsIsFilterable".into(), json!(true));
     config.insert("colsVisibleList".into(), json!(true));
     config.insert("colsEditableForm".into(), json!(true));
-    let before = config.clone();
 
+    // O que a definicao DISSE, a parte dos padroes acima: comparar com eles perdia o modificador
+    // que diz um padrao (`:nullable`, `:filterable`) numa coluna que ja existe.
+    let mut said = Map::new();
+    said.insert("colsNomeFisico".into(), json!(field));
+    said.insert("colsTipo".into(), json!(kind));
     for part in &parts {
         match part.split_once('=') {
-            Some((key, value)) => apply_key_value(&mut config, key, value),
-            None => apply_modifier(&mut config, part),
+            Some((key, value)) => apply_key_value(&mut said, key, value),
+            None => apply_modifier(&mut said, part),
         }
     }
 
-    if config.get("colsTipo").and_then(Value::as_str) == Some("select")
-        && crud_store::php_empty(config.get("colsSelect"))
-        && !crud_store::php_empty(config.get("colsRendererBadges"))
+    if said.get("colsTipo").and_then(Value::as_str) == Some("select")
+        && crud_store::php_empty(said.get("colsSelect"))
+        && !crud_store::php_empty(said.get("colsRendererBadges"))
     {
-        let options = select_from_badges(config.get("colsRendererBadges").unwrap_or(&Value::Null));
-        config.insert("colsSelect".into(), Value::Object(options));
+        let options = select_from_badges(said.get("colsRendererBadges").unwrap_or(&Value::Null));
+        said.insert("colsSelect".into(), Value::Object(options));
     }
 
     let mut unknown = Vec::new();
@@ -177,12 +181,8 @@ pub fn parse_column(definition: &str) -> ParsedColumn {
         }
     }
 
-    let mut explicit = vec!["colsNomeFisico".to_owned(), "colsTipo".to_owned()];
-    for (key, value) in &config {
-        if (before.get(key) != Some(value)) && !explicit.contains(key) {
-            explicit.push(key.clone());
-        }
-    }
+    let explicit = said.keys().cloned().collect();
+    config.extend(said);
     ParsedColumn { column: config, explicit, unknown }
 }
 

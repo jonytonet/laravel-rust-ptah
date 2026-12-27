@@ -125,6 +125,15 @@ pub(crate) async fn resolve_owner(key: &str, user: Option<Value>, company: Optio
     build(&parent, key, id, index).await
 }
 
+/// O que a tela de detalhe leva da tela registrada da mesma tabela. Sem `unhashed`, uma senha que a
+/// tela guarda como veio era gravada com hash pelo detalhe.
+fn inherit(screen: &mut Screen, registered: Screen) {
+    screen.gate = registered.gate;
+    screen.hooks = registered.hooks;
+    screen.unhashed = registered.unhashed;
+    screen.label = registered.label;
+}
+
 async fn build(parent: &Runtime, key: &str, id: i64, index: usize) -> laravel::Result<Option<Screen>> {
     let Some(detail) = config(&parent.cfg, index) else { return Ok(None) };
     if !parent.reaches(&id.to_string()).await? {
@@ -136,9 +145,7 @@ async fn build(parent: &Runtime, key: &str, id: i64, index: usize) -> laravel::R
     }
     let mut screen = Screen::new(key, &table);
     if let Some(registered) = screens::by_table(&table) {
-        screen.gate = registered.gate;
-        screen.hooks = registered.hooks;
-        screen.label = registered.label;
+        inherit(&mut screen, registered);
     }
     screen.in_menu = false;
     screen.locked = vec![(detail.foreign_key, id.to_string())];
@@ -227,6 +234,18 @@ mod tests {
         for bad in ["tickets", "tickets..012.0", "tickets..0.0", "tickets..12.01", "..12.0", "tickets..12", "tickets..a.0", "tickets..12.12345", "tickets..1234567890123456789.0"] {
             assert_eq!(parse(bad), None, "{bad}");
         }
+    }
+
+    #[test]
+    fn detalhe_herda_as_senhas_sem_hash_da_tela_registrada() {
+        let mut registered = Screen::new("devices", "devices");
+        registered.unhashed = vec!["pin".into()];
+        registered.label = Some("Aparelhos".into());
+        let mut detail = Screen::new("tickets..3.0", "devices");
+        inherit(&mut detail, registered);
+        assert_eq!(detail.unhashed, ["pin"]);
+        assert_eq!(detail.label.as_deref(), Some("Aparelhos"));
+        assert_eq!(detail.key, "tickets..3.0");
     }
 
     #[test]

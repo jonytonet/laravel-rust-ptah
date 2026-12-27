@@ -45,3 +45,7 @@ md-5 = "0.11"
 # F5-B: o assistente de IA — a resposta do modelo em Markdown, renderizada no servidor com o HTML
 # escapado (o ChatMarkdown do PHP sobre o league/commonmark).
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+
+[dev-dependencies]
+# O teste do assistente do ptah:config (perguntas roteirizadas).
+tokio = { version = "1", features = ["macros", "rt"] }

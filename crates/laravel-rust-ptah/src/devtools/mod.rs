@@ -46,6 +46,8 @@ pub(crate) struct ColumnInfo {
     pub nullable: bool,
     pub default: Option<String>,
     pub auto_increment: bool,
+    /// O tamanho de um `varchar(n)`/`char(n)`.
+    pub length: Option<i32>,
 }
 
 /// As colunas de uma tabela (ou view), na ordem do banco. Vazio: nao existe.
@@ -53,17 +55,17 @@ pub(crate) async fn table_columns(table: &str) -> laravel::Result<Vec<ColumnInfo
     if !crate::catalog::is_plain(table) {
         return Ok(Vec::new());
     }
-    let rows: Vec<(String, String, String, String, Option<String>, String)> = db::table("information_schema.columns")
-        .select(["column_name", "data_type", "udt_name", "is_nullable", "column_default", "is_identity"])
+    let rows: Vec<(String, String, String, String, Option<String>, String, Option<i32>)> = db::table("information_schema.columns")
+        .select(["column_name", "data_type", "udt_name", "is_nullable", "column_default", "is_identity", "character_maximum_length"])
         .filter(col("table_schema").eq("public") & col("table_name").eq(table.to_owned()))
         .order_by(col("ordinal_position").asc())
-        .get::<(String, String, String, String, Option<String>, String)>()
+        .get::<(String, String, String, String, Option<String>, String, Option<i32>)>()
         .await?;
     Ok(rows
         .into_iter()
-        .map(|(name, data_type, udt, nullable, default, identity)| {
+        .map(|(name, data_type, udt, nullable, default, identity, length)| {
             let auto_increment = identity == "YES" || default.as_deref().is_some_and(|d| d.starts_with("nextval("));
-            ColumnInfo { name, data_type, udt, nullable: nullable == "YES", default: default.filter(|d| !d.trim().is_empty()), auto_increment }
+            ColumnInfo { name, data_type, udt, nullable: nullable == "YES", default: default.filter(|d| !d.trim().is_empty()), auto_increment, length }
         })
         .collect())
 }

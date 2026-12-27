@@ -239,8 +239,17 @@ async fn sample(table: &str, c: &ColumnInfo, fks: &[(String, String, String)]) -
         t if t.starts_with("time") => json!("12:00:00"),
         "json" | "jsonb" => json!("[]"),
         "uuid" => json!("00000000-0000-4000-8000-000000000000"),
-        _ => json!(format!("ptck{:06x}", laravel::time::Timestamp::now().subsec_nanosecond().unsigned_abs() % 0xFF_FFFF)),
+        _ => json!(sample_text(c.length)),
     }))
+}
+
+/// Um texto unico que cabe na coluna: a parte que varia vem primeiro, e o que sobra numa curta.
+fn sample_text(length: Option<i32>) -> String {
+    let mut text = format!("{:06x}ptck", laravel::time::Timestamp::now().subsec_nanosecond().unsigned_abs() % 0xFF_FFFF);
+    if let Some(length) = length.and_then(|l| usize::try_from(l).ok()) {
+        text.truncate(length);
+    }
+    text
 }
 
 async fn first_allowed(table: &str, c: &ColumnInfo) -> laravel::Result<Option<String>> {
@@ -352,11 +361,12 @@ async fn render(key: &str, table: &str, user: Option<&Value>, company: Option<i6
         let Some(mut crud) = crate::runtime::Runtime::for_inspection(key, user.cloned(), company).await? else {
             return Err(laravel::Error::msg("HTTP 404 (no table or config)"));
         };
-        let listing = crud.listing().await?;
-        if let Some(message) = listing.get("messages").and_then(Value::as_array).and_then(|m| m.iter().find(|m| m["level"] == "danger")) {
-            return Err(laravel::Error::msg(format!("the listing failed: {}", scalar_text(&message["text"]))));
+        // Antes da listagem, que responde a um erro com uma lista vazia e apagando as
+        // preferencias do usuario.
+        if let Err(error) = crud.page_rows().await {
+            return Err(laravel::Error::msg(format!("the listing failed: {error}")));
         }
-        Ok(())
+        crud.listing().await.map(|_| ())
     }
     .await;
     outcome.err().map(|e| f("error", format!("render: {}", one_line(&e.to_string(), 240))))
@@ -582,7 +592,7 @@ mod tests {
     use super::*;
 
     fn col_info(name: &str, nullable: bool, default: Option<&str>) -> ColumnInfo {
-        ColumnInfo { name: name.into(), data_type: "character varying".into(), udt: "varchar".into(), nullable, default: default.map(str::to_owned), auto_increment: name == "id" }
+        ColumnInfo { name: name.into(), data_type: "character varying".into(), udt: "varchar".into(), nullable, default: default.map(str::to_owned), auto_increment: name == "id", length: None }
     }
 
     #[test]
@@ -608,5 +618,12 @@ mod tests {
         assert_eq!(model_name("x", &json!({"crud": "App\\Models\\Catalog\\Product"})), "Product");
         assert_eq!(aliases(&json!({"joins": [{"select": [{"column": "c.name", "alias": "cname"}]}], "groupByAggregates": [{"field": "*"}]})), ["cname", "count"]);
         let _ = col_info("id", false, None);
+    }
+
+    #[test]
+    fn amostra_cabe_na_coluna() {
+        for (length, expected) in [(Some(4), 4), (Some(8), 8), (Some(255), 10), (None, 10)] {
+            assert_eq!(sample_text(length).len(), expected, "{length:?}");
+        }
     }
 }

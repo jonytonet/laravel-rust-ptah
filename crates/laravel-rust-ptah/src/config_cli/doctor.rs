@@ -194,7 +194,10 @@ pub(crate) fn audit_config(label: &str, config: &mut Value, fix: bool, facts: &F
         let field = col.get("colsNomeFisico").map(scalar_text).unwrap_or_else(|| "?".into());
         let (map, _) = normalized_select(&raw);
         if map.is_empty() {
-            select_fixes.push(("cols", i, field, true));
+            // Nada a normalizar: o --fix gravava um mapa vazio por cima do que havia.
+            out.push(err(format!(
+                "unreadable select [{label}] cols.{field}: as opcoes nao estao em nenhum formato que o ptah le (label => value) — o select renderiza vazio. Escreva-as de novo"
+            )));
         } else if raw != Value::Object(map) {
             select_fixes.push(("cols", i, field, false));
         }
@@ -903,6 +906,17 @@ mod tests {
         // Rodar o --fix de novo nao acha mais nada a corrigir.
         let (_, _, again) = run(fixed_config, true);
         assert!(!again);
+    }
+
+    #[test]
+    fn fix_nao_esvazia_opcoes_ilegiveis() {
+        let config = json!({"cols": [{"colsNomeFisico": "s", "colsTipo": "select", "colsSelect": {"Aberto": {"id": 1}}}]});
+        for fix in [false, true] {
+            let (f, after, changed) = run(config.clone(), fix);
+            assert!(has(&f, "error", "unreadable select [x] cols.s"));
+            assert!(!changed);
+            assert_eq!(after, config);
+        }
     }
 
     #[test]

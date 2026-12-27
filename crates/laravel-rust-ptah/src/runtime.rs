@@ -1238,7 +1238,7 @@ impl Runtime {
         }))
     }
 
-    async fn page_rows(&mut self) -> laravel::Result<(Vec<Map<String, Value>>, u64, u64)> {
+    pub(crate) async fn page_rows(&mut self) -> laravel::Result<(Vec<Map<String, Value>>, u64, u64)> {
         let base = self.base_query().await?;
         let query = self.ordered(base).await?;
         // Contado ja com o agrupamento (`groupBy`: um por grupo, como o paginate do PHP).

@@ -12,6 +12,25 @@ Rust leaves beta.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Detail screens hashed a password that its screen keeps as typed.** A master-detail tab now
+  inherits `Screen::unhashed` from the registered screen of the same table.
+- **`ptah:config --column=`: a modifier that says a default was ignored on an existing column.**
+  `status:text:nullable` did not turn `required` off, nor did `:filterable` undo `:not_filterable`.
+  Every modifier and option written in the definition is applied.
+- **`ptah:config --column="id:..."` replaced a row action.** An action is stored as a column of field
+  `id`; the definition now changes only the column of that field.
+- **`ptah:config`: new options kept the order of the previous ones** (`colsSelectOrder`).
+- **`ptah:config` wizard: a select could not be saved, and badges were never drawn.** The wizard now
+  asks for the options of a select, and writes the badges as the list of `{value, color, label}` the
+  screen reads (it wrote a `value: color` map).
+- **`ptah:config:doctor --fix` emptied the options it could not read.** They are now reported as an
+  error and left as they are.
+- **`ptah:check` cleared the preferences of the `--as` user when the listing query failed.** The query
+  now runs before the listing: nothing is removed, and the message is the database's.
+- **`ptah:check --write` failed on short text columns.** The sample now fits the column's length.
+
 ## [0.3.2] - 2026-12-10
 
 ### Added
