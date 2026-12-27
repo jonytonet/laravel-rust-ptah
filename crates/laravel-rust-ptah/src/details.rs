@@ -126,11 +126,13 @@ pub(crate) async fn resolve_owner(key: &str, user: Option<Value>, company: Optio
 }
 
 /// O que a tela de detalhe leva da tela registrada da mesma tabela. Sem `unhashed`, uma senha que a
-/// tela guarda como veio era gravada com hash pelo detalhe.
+/// tela guarda como veio era gravada com hash pelo detalhe; sem `hidden`, uma coluna que nunca sai do
+/// servidor saia pelo detalhe.
 fn inherit(screen: &mut Screen, registered: Screen) {
     screen.gate = registered.gate;
     screen.hooks = registered.hooks;
     screen.unhashed = registered.unhashed;
+    screen.hidden = registered.hidden;
     screen.label = registered.label;
 }
 
@@ -237,13 +239,15 @@ mod tests {
     }
 
     #[test]
-    fn detalhe_herda_as_senhas_sem_hash_da_tela_registrada() {
+    fn detalhe_herda_as_senhas_sem_hash_e_as_ocultas_da_tela_registrada() {
         let mut registered = Screen::new("devices", "devices");
         registered.unhashed = vec!["pin".into()];
+        registered.hidden = vec!["secret".into()];
         registered.label = Some("Aparelhos".into());
         let mut detail = Screen::new("tickets..3.0", "devices");
         inherit(&mut detail, registered);
         assert_eq!(detail.unhashed, ["pin"]);
+        assert_eq!(detail.hidden, ["secret"]);
         assert_eq!(detail.label.as_deref(), Some("Aparelhos"));
         assert_eq!(detail.key, "tickets..3.0");
     }

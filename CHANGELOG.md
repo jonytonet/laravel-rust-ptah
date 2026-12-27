@@ -12,6 +12,11 @@ Rust leaves beta.
 
 ## [Unreleased]
 
+### Security
+
+- **Detail screens showed the columns hidden by `Screen::hidden`.** A master-detail tab now inherits
+  them from the registered screen of the same table.
+
 ### Fixed
 
 - **Detail screens hashed a password that its screen keeps as typed.** A master-detail tab now
