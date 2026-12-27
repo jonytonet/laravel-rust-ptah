@@ -12,6 +12,8 @@ Rust leaves beta.
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-27
+
 ### Security
 
 - **Detail screens showed the columns hidden by `Screen::hidden`.** A master-detail tab now inherits
