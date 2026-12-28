@@ -15,7 +15,7 @@ part of it) to Rust, who can carry their screen configs over as they are.
 - database: **PostgreSQL** (the `postgres` feature, on by default)
 - docs of the PHP package (the screen config reference): [jonytonet/ptah/docs](https://github.com/jonytonet/ptah/tree/main/docs)
 
-> **Status: beta (0.2.x).** Laravel for Rust itself is in beta (0.2); this crate follows it. The
+> **Status: beta (0.3.x).** Laravel for Rust itself is in beta (0.2); this crate follows it. The
 > API of the crate can change in a minor release (see [Versioning](#versioning)). The screen config
 > and the HTTP contract are the PHP package's, and they are the stable part. Apps still on Laravel for
 > Rust 0.1.x use `laravel-rust-ptah = "0.1"`.
