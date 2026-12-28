@@ -36,6 +36,7 @@ mod attachments;
 mod auth;
 mod boards;
 mod details;
+mod conflict;
 mod draft;
 mod history;
 mod import;

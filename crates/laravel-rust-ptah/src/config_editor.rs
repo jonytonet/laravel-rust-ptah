@@ -32,7 +32,7 @@ enum Kind {
 }
 
 /// As configuracoes escalares do editor (abas Geral, Permissoes e Hooks), com o tipo.
-const SETTINGS: [(&str, Kind); 51] = [
+const SETTINGS: [(&str, Kind); 52] = [
     ("displayName", Kind::Str),
     ("displayNameSingular", Kind::Str),
     ("displayNameGender", Kind::Str),
@@ -63,6 +63,7 @@ const SETTINGS: [(&str, Kind); 51] = [
     ("featureImportMode", Kind::Str),
     ("featureImportKey", Kind::Str),
     ("featureFormDraft", Kind::Bool),
+    ("featureConflictCheck", Kind::Bool),
     ("featureHistory", Kind::Bool),
     ("featureAttachments", Kind::Bool),
     ("kanbanField", Kind::Str),
@@ -198,6 +199,8 @@ pub(crate) struct Editor {
     editing: [i64; 6],
     /// `ptah.crud.form_draft` (o padrao do host para `formDraft.enabled`).
     form_draft_default: bool,
+    /// `ptah.crud.conflict_check` (o padrao do host para `conflictCheck.enabled`).
+    pub(crate) conflict_default: bool,
     /// A tabela tem a chave `id` (o placeholder `%id%` das notificacoes).
     has_id: bool,
     /// O erro do `addJoin` (o flash `joinError` do Livewire).
@@ -280,7 +283,7 @@ impl Editor {
             let value = match (*name, kind) {
                 ("displayNameGender", _) => json!("m"),
                 ("featureImportMode", _) => json!("create"),
-                ("featureHistory" | "featureAttachments" | "cacheEnabled" | "uiStickyHeader" | "uiCopyCell", _) => json!(true),
+                ("featureHistory" | "featureConflictCheck" | "featureAttachments" | "cacheEnabled" | "uiStickyHeader" | "uiCopyCell", _) => json!(true),
                 ("showCreateButton" | "showEditButton" | "showDeleteButton" | "showTrashButton", _) => json!(true),
                 ("cacheTtl", _) => json!(300),
                 ("exportAsyncThreshold", _) => json!(1000),
@@ -305,6 +308,7 @@ impl Editor {
             forms: Default::default(),
             editing: [-1; 6],
             form_draft_default,
+            conflict_default: true,
             has_id,
             join_error: None,
         }
@@ -389,6 +393,9 @@ impl Editor {
             None => self.form_draft_default,
         };
         self.set("featureFormDraft", json!(draft_on));
+        let conflicts = sub("conflictCheck");
+        let conflicts_on = conflicts.get("enabled").filter(|v| !v.is_null()).map_or(self.conflict_default, |v| !php_empty(Some(v)));
+        self.set("featureConflictCheck", json!(conflicts_on));
         self.set("featureAttachments", json!(sub("attachments").get("enabled") != Some(&Value::Bool(false))));
         self.set("kanbanField", json!(s(&sub("kanbanConfig"), "field")));
         let calendar = sub("calendarConfig");
@@ -961,6 +968,8 @@ impl Editor {
             Value::Object(draft)
         };
         put("formDraft", draft_value);
+        let decided = sub("conflictCheck").contains_key("enabled") || self.flag("featureConflictCheck") != self.conflict_default;
+        put("conflictCheck", if decided { json!({ "enabled": self.flag("featureConflictCheck") }) } else { Value::Null });
         put("attachments", json!({ "enabled": self.flag("featureAttachments") }));
         let kanban = self.st("kanbanField");
         put("kanbanConfig", if kanban.is_empty() { Value::Null } else { Value::Object(merge(&sub("kanbanConfig"), &obj(&json!({ "field": kanban })))) });
@@ -1339,6 +1348,7 @@ async fn editor_for(screen: &Screen) -> laravel::Result<Editor> {
     // O modelo e a rota da config sao os da tela, nunca do cliente (o `open` do PHP).
     let route = screen.route();
     let mut editor = Editor::new(&screen.table, &route, crate::settings::current().form_draft, has_id);
+    editor.conflict_default = crate::settings::current().conflict_check;
     let stored = crud_store::find(&screen.table, &route).await?;
     editor.load(stored.as_ref().map(|row| &row.config));
     Ok(editor)
@@ -1620,7 +1630,7 @@ mod tests {
         assert_eq!(st["hookBeforeCreate"], "@X");
         assert_eq!(st["featureFormDraft"], false);
         assert_eq!(st["cacheTtl"], 300);
-        assert_eq!(st.as_object().unwrap().len(), 51);
+        assert_eq!(st.as_object().unwrap().len(), 52);
         // Sem permissionIdentifier: page + o crud.
         let e = editor(json!({"crud": "Catalog/Product"}));
         assert_eq!(e.document()["settings"]["permissionIdentifier"], "pageProduct");

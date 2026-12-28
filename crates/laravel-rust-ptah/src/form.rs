@@ -347,7 +347,7 @@ impl SdColumn {
 
 /// O rotulo do valor salvo (preloadSdLabels): pela relacao da coluna, pela tabela do
 /// model ou pela fonte do modo service; com a mascara `colsSDMaskOne`.
-async fn sd_label(catalog: &mut Catalog, cfg: &ScreenConfig, c: &Col, value: &Value, row: &Map<String, Value>) -> laravel::Result<Option<String>> {
+pub(crate) async fn sd_label(catalog: &mut Catalog, cfg: &ScreenConfig, c: &Col, value: &Value, row: &Map<String, Value>) -> laravel::Result<Option<String>> {
     let settings = sd_settings(c);
     let one = c.text("colsSDMaskOne");
     let text = scalar_text(value);
@@ -416,7 +416,12 @@ pub async fn show(Params((key, id)): Params<(String, String)>, request: Request)
     gate::authorize(&screen, &request, Action::Update).await?;
     let scope = crate::company::scope(&cfg, &request).await?;
     let Some(row) = find(&screen, &cfg, &id, scope.as_ref()).await? else { laravel::abort!(404) };
-    Ok(Json(payload(&cfg, form_data(&cfg, &row), Some(&row), true).await?))
+    let mut form = payload(&cfg, form_data(&cfg, &row), Some(&row), true).await?;
+    let base = crate::conflict::base(&cfg, &row);
+    if !base.is_empty() {
+        form["base"] = Value::Object(base);
+    }
+    Ok(Json(form))
 }
 
 pub async fn blank(Params(key): Params<String>, request: Request) -> laravel::Result<impl IntoResponse> {
@@ -455,12 +460,15 @@ pub async fn duplicate(Params((key, id)): Params<(String, String)>, request: Req
 #[validate(authenticated)]
 pub struct MultipartSave {
     data: Option<String>,
+    base: Option<String>,
     #[serde(default)]
     files: HashMap<String, UploadedFile>,
 }
 
 struct Submission {
     data: Map<String, Value>,
+    /// O que o formulario abriu (`crate::conflict`); vazio para um cliente que nao manda.
+    base: Map<String, Value>,
     files: HashMap<String, UploadedFile>,
 }
 
@@ -468,17 +476,17 @@ async fn submission(request: &Request) -> laravel::Result<Submission> {
     let multipart = request.header("content-type").is_some_and(|t| t.to_ascii_lowercase().starts_with("multipart/form-data"));
     if multipart {
         let form: MultipartSave = request.validate().await?;
-        let data = form.data.as_deref().and_then(|d| serde_json::from_str::<Value>(d).ok()).and_then(|v| v.as_object().cloned()).unwrap_or_default();
-        return Ok(Submission { data, files: form.files });
+        let read = |text: Option<&str>| text.and_then(|d| serde_json::from_str::<Value>(d).ok()).and_then(|v| v.as_object().cloned()).unwrap_or_default();
+        return Ok(Submission { data: read(form.data.as_deref()), base: read(form.base.as_deref()), files: form.files });
     }
     let body: Value = request.json().unwrap_or(Value::Null);
-    let data = match body.get("data") {
+    let read = |key: &str| match body.get(key) {
         Some(Value::Object(map)) => map.clone(),
-        // `data` em texto (um cliente que manda o JSON como no multipart).
+        // Em texto (um cliente que manda o JSON como no multipart).
         Some(Value::String(text)) => serde_json::from_str::<Value>(text).ok().and_then(|v| v.as_object().cloned()).unwrap_or_default(),
         _ => Map::new(),
     };
-    Ok(Submission { data, files: HashMap::new() })
+    Ok(Submission { data: read("data"), base: read("base"), files: HashMap::new() })
 }
 
 fn refused(errors: Map<String, Value>) -> Response {
@@ -552,10 +560,25 @@ async fn save(screen: &Screen, cfg: &ScreenConfig, request: &Request, current: O
     let editing = current.is_some();
     // `applyWriteScope`: a coluna da empresa e sempre a empresa ativa (o formulario e do cliente).
     let scope = crate::company::scope(cfg, request).await?;
-    let Submission { data: sent, files } = submission(request).await?;
+    let Submission { data: mut sent, base, files } = submission(request).await?;
     let writable: Vec<&Col> = cfg.form().filter(|c| c.saved()).collect();
     let files: HashMap<String, UploadedFile> =
         files.into_iter().filter(|(f, _)| writable.iter().any(|c| c.field == *f && matches!(c.kind.as_str(), "image" | "file"))).collect();
+
+    // O que outra pessoa mudou desde a abertura vem primeiro: o campo dela sai do que foi enviado e
+    // nem e validado nem gravado.
+    let watching = current.as_ref().filter(|_| !base.is_empty() && crate::conflict::enabled(cfg));
+    let mut kept = crate::conflict::Found::default();
+    let mut changed_row = None;
+    if let Some(row) = watching {
+        kept = crate::conflict::reconcile(cfg, &base, &sent, |f| files.contains_key(f), row);
+        if !kept.conflicts.is_empty() {
+            return crate::conflict::response(screen, cfg, request, &kept, row).await;
+        }
+        for m in &kept.merged {
+            sent.remove(&m.field);
+        }
+    }
 
     // O que vale para validar: o registro como ficaria (o atual com o que mudou por cima).
     let mut merged = current.as_ref().map(|row| form_data(cfg, row)).unwrap_or_default();
@@ -649,7 +672,7 @@ async fn save(screen: &Screen, cfg: &ScreenConfig, request: &Request, current: O
     }
 
     // No tipo da coluna. Um hook so acrescenta colunas reais da tabela (nunca `id`).
-    let mut values = Values::new();
+    let mut typed: Vec<(String, db::Value)> = Vec::new();
     let mut bad = Map::new();
     for (field, value) in &record {
         let (data_type, nullable, label) = match cfg.form().find(|c| c.field == *field) {
@@ -658,7 +681,7 @@ async fn save(screen: &Screen, cfg: &ScreenConfig, request: &Request, current: O
             None => continue,
         };
         match coerce::to_db(value, &data_type, nullable, &label) {
-            Ok(v) => values = values.set(field.as_str(), v),
+            Ok(v) => typed.push((field.clone(), v)),
             Err(message) => {
                 bad.insert(field.clone(), Value::String(message));
             }
@@ -668,29 +691,38 @@ async fn save(screen: &Screen, cfg: &ScreenConfig, request: &Request, current: O
         discard(stored).await;
         return Ok(refused(bad));
     }
-    if let Some((field, company)) = &scope {
-        values = values.set(field.as_str(), *company);
-    }
-    // As travas do master/detail tambem (`applyWriteScope`): um registro so visivel dentro delas
-    // nao e gravado fora (a chave estrangeira do pai, mesmo que seja campo do formulario).
-    for (field, value) in crate::details::locked_values(screen, cfg) {
-        values = values.set(field.as_str(), value);
-    }
     // Os carimbos de auditoria (`created_by`/`updated_by` quando a tabela os tem).
-    if let Some(user) = crate::permission::service::user_of(request).await? {
-        if !editing && cfg.has_column("created_by") {
-            values = values.set("created_by", db::Value::BigInteger(Some(user)));
+    let user = crate::permission::service::user_of(request).await?;
+    // `skip`: os campos que a outra pessoa mudou enquanto esta gravacao corria.
+    let all = |skip: &[crate::conflict::Merged]| {
+        let mut values = Values::new();
+        for (field, value) in typed.iter().filter(|(f, _)| !skip.iter().any(|m| m.field == *f)) {
+            values = values.set(field.as_str(), value.clone());
         }
-        if cfg.has_column("updated_by") {
-            values = values.set("updated_by", db::Value::BigInteger(Some(user)));
+        if let Some((field, company)) = &scope {
+            values = values.set(field.as_str(), *company);
         }
-    }
-    if !editing && cfg.has_column("created_at") {
-        values = values.set("created_at", db::raw!("CURRENT_TIMESTAMP"));
-    }
-    if cfg.has_column("updated_at") {
-        values = values.set("updated_at", db::raw!("CURRENT_TIMESTAMP"));
-    }
+        // As travas do master/detail tambem (`applyWriteScope`): um registro so visivel dentro delas
+        // nao e gravado fora (a chave estrangeira do pai, mesmo que seja campo do formulario).
+        for (field, value) in crate::details::locked_values(screen, cfg) {
+            values = values.set(field.as_str(), value);
+        }
+        if let Some(user) = user {
+            if !editing && cfg.has_column("created_by") {
+                values = values.set("created_by", db::Value::BigInteger(Some(user)));
+            }
+            if cfg.has_column("updated_by") {
+                values = values.set("updated_by", db::Value::BigInteger(Some(user)));
+            }
+        }
+        if !editing && cfg.has_column("created_at") {
+            values = values.set("created_at", db::raw!("CURRENT_TIMESTAMP"));
+        }
+        if cfg.has_column("updated_at") {
+            values = values.set("updated_at", db::raw!("CURRENT_TIMESTAMP"));
+        }
+        values
+    };
 
     // O historico (`RecordsHistory`): a linha inteira antes de editar.
     let before = match &current {
@@ -700,9 +732,51 @@ async fn save(screen: &Screen, cfg: &ScreenConfig, request: &Request, current: O
     let written = match &current {
         Some(row) => {
             let key = coerce::to_db(row.get("id").unwrap_or(&Value::Null), cfg.column_type("id").unwrap_or("bigint"), false, "id").map_err(|_| laravel::abort(404))?;
-            scoped(db::table(screen.table.as_str()).filter(col("id").eq(key)), screen, cfg, scope.as_ref()).update(values).await.map(|_| row.get("id").cloned().unwrap_or(Value::Null))
+            let id = row.get("id").cloned().unwrap_or(Value::Null);
+            let query = || scoped(db::table(screen.table.as_str()).filter(col("id").eq(key.clone())), screen, cfg, scope.as_ref());
+            if watching.is_none() {
+                query().update(all(&[])).await.map(|_| id)
+            } else {
+                // Uma ultima olhada, com a linha travada: as regras, os arquivos e os hooks levaram tempo.
+                let opened = crate::conflict::base(cfg, row);
+                let late = std::sync::Mutex::new(None);
+                let outcome = db::transaction(async |_| -> laravel::Result<()> {
+                    let Some(now) = crate::conflict::locked_row(query(), cfg).await? else { return Err(laravel::Error::msg("ptah: the record is gone")) };
+                    let found = crate::conflict::reconcile(cfg, &opened, &sent, |f| files.contains_key(f), &now);
+                    let stop = !found.conflicts.is_empty();
+                    let values = all(&found.merged);
+                    if let Ok(mut late) = late.lock() {
+                        *late = Some((found, now));
+                    }
+                    if stop {
+                        return Err(laravel::Error::msg("ptah: two people changed the same field"));
+                    }
+                    query().update(values).await?;
+                    Ok(())
+                })
+                .await;
+                match (outcome, late.into_inner().unwrap_or_default()) {
+                    (Ok(()), Some((found, now))) => {
+                        if !found.merged.is_empty() {
+                            kept.merged.extend(found.merged);
+                            changed_row = Some(now);
+                        }
+                        Ok(id)
+                    }
+                    (_, Some((found, now))) if !found.conflicts.is_empty() => {
+                        discard(stored).await;
+                        return crate::conflict::response(screen, cfg, request, &found, &now).await;
+                    }
+                    (Err(_), None) if query().first::<JsonRow>().await?.is_none() => {
+                        discard(stored).await;
+                        return Ok(crate::conflict::gone());
+                    }
+                    (Err(error), _) => Err(error),
+                    (Ok(()), None) => Ok(id),
+                }
+            }
         }
-        None => db::table(screen.table.as_str()).insert_get_id(values, "id").await.map(|id| json!(id)),
+        None => db::table(screen.table.as_str()).insert_get_id(all(&[]), "id").await.map(|id| json!(id)),
     };
     let id = match written {
         Ok(id) => id,
@@ -758,8 +832,12 @@ async fn save(screen: &Screen, cfg: &ScreenConfig, request: &Request, current: O
         }
     }
 
+    let mut messages = vec![json!({ "text": t("toast_saved"), "level": "success" })];
+    if let Some(row) = changed_row.as_ref().or(watching).filter(|_| !kept.merged.is_empty()) {
+        messages.push(crate::conflict::merged_message(screen, cfg, request, &kept, row).await?);
+    }
     let status = if editing { StatusCode::OK } else { StatusCode::CREATED };
-    Ok((status, Json(json!({ "ok": true, "id": id, "errors": {}, "messages": [{ "text": t("toast_saved"), "level": "success" }], "redirect": redirect }))).into_response())
+    Ok((status, Json(json!({ "ok": true, "id": id, "errors": {}, "messages": messages, "redirect": redirect }))).into_response())
 }
 
 pub async fn store(Params(key): Params<String>, request: Request) -> laravel::Result<Response> {
@@ -778,7 +856,13 @@ pub async fn update(Params((key, id)): Params<(String, String)>, request: Reques
         return Err(laravel::abort_with(403, crate::lang::t("crud_permission_denied")));
     }
     let scope = crate::company::scope(&cfg, &request).await?;
-    let Some(current) = find(&screen, &cfg, &id, scope.as_ref()).await? else { laravel::abort!(404) };
+    let Some(current) = find(&screen, &cfg, &id, scope.as_ref()).await? else {
+        // O formulario estava aberto e o registro sumiu: a tela diz isso no formulario.
+        if submission(&request).await.is_ok_and(|s| !s.base.is_empty()) {
+            return Ok(crate::conflict::gone());
+        }
+        laravel::abort!(404)
+    };
     save(&screen, &cfg, &request, Some(current)).await
 }
 

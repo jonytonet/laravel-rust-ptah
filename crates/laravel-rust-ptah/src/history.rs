@@ -181,7 +181,7 @@ impl Runtime {
 }
 
 /// `historyValue`: vazio vira `—`; a opcao do select vira o rotulo; booleano vira Sim/Nao.
-fn display(v: &Value, c: &Col) -> String {
+pub(crate) fn display(v: &Value, c: &Col) -> String {
     if v.is_null() || v.as_str() == Some("") {
         return "—".to_owned();
     }
@@ -208,7 +208,7 @@ fn shown_columns(cfg: &ScreenConfig) -> Vec<&Col> {
 }
 
 /// "guard:id" => nome: a tabela `users` (`name`, senao `email`, senao `#id`).
-async fn user_names(ids: &[i64]) -> std::collections::HashMap<i64, String> {
+pub(crate) async fn user_names(ids: &[i64]) -> std::collections::HashMap<i64, String> {
     let mut out = std::collections::HashMap::new();
     if ids.is_empty() || !Catalog::with("", Vec::new()).has_table("users").await.unwrap_or(false) {
         return out;
@@ -230,6 +230,25 @@ async fn user_names(ids: &[i64]) -> std::collections::HashMap<i64, String> {
         out.insert(id, name);
     }
     out
+}
+
+/// Quem mudou um destes campos por ultimo, e quando (a pergunta de duas pessoas no mesmo registro).
+pub(crate) async fn last_editor(table: &str, id: &str, fields: &[&str]) -> laravel::Result<Option<(i64, Value)>> {
+    let entries = db::table(TABLE)
+        .filter(col("subject_type").eq(table.to_owned()) & col("subject_id").eq(id.to_owned()))
+        .order_by(col("id").desc())
+        .limit(10)
+        .get::<JsonRow>()
+        .await?;
+    Ok(entries.into_iter().find_map(|JsonRow(h)| {
+        let changes = match h.get("changes") {
+            Some(Value::Object(map)) => map.clone(),
+            Some(Value::String(text)) => serde_json::from_str(text).unwrap_or_default(),
+            _ => Map::new(),
+        };
+        let user = h.get("user_id").and_then(Value::as_i64)?;
+        fields.iter().any(|f| changes.contains_key(*f)).then(|| (user, h.get("created_at").cloned().unwrap_or(Value::Null)))
+    }))
 }
 
 /// As entradas do historico de um registro ja relido pelo escopo da tela, como o modal mostra.

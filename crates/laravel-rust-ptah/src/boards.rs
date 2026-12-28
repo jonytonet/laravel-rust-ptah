@@ -307,6 +307,11 @@ pub async fn move_card(Params((key, id)): Params<(String, String)>, request: Req
     let from = record.get(&field).filter(|v| !v.is_null()).map(scalar_text).unwrap_or_default();
     // O destino vem do cliente: a regra de transicao vale aqui tambem.
     let origin = if options.contains(&from) { from } else { KANBAN_OTHER.to_owned() };
+    // A coluna em que a pessoa viu o card: outra pessoa pode te-lo movido.
+    let seen = body.get("from").filter(|v| v.is_string() || v.is_number()).map(scalar_text);
+    if seen.is_some_and(|seen| seen != origin) && crate::conflict::enabled(&crud.cfg) {
+        return Ok(refused(t("kanban_already_moved").to_owned(), "warn"));
+    }
     let allowed = kanban_targets(&crud.cfg).get(&origin).and_then(Value::as_array).is_some_and(|to| to.iter().any(|v| v.as_str() == Some(value.as_str())));
     if !allowed {
         let message = Some(text_of(&crud.cfg, "kanbanConfig", "lockedMessage")).filter(|m| !m.is_empty()).unwrap_or_else(|| t("kanban_move_not_allowed").to_owned());

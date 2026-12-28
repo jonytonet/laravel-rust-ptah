@@ -62,6 +62,10 @@ pub struct PtahConfig {
     /// como no PHP).
     #[env("PTAH_CRUD_FORM_DRAFT", default = false)]
     pub form_draft: bool,
+    /// `ptah.crud.conflict_check`: duas pessoas no mesmo registro, nas telas sem
+    /// `conflictCheck.enabled` (ligado, como no PHP).
+    #[env("PTAH_CRUD_CONFLICT_CHECK", default = true)]
+    pub conflict_check: bool,
     /// `ptah.attachments.disk`: o disco dos anexos — mantenha PRIVADO (o `local` e).
     #[env("PTAH_ATTACHMENTS_DISK", default = "local")]
     pub attachments_disk: String,
@@ -94,6 +98,7 @@ impl PtahConfig {
             export_ttl_hours: 48,
             export_async_max_rows: 0,
             form_draft: false,
+            conflict_check: true,
             attachments_disk: "local".into(),
             attachments_max_kb: 10240,
             attachments_mimes: crate::attachments::DEFAULT_MIMES.into(),

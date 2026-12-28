@@ -37,7 +37,7 @@ laravel new my-app --rust
 cd my-app
 
 # 2. The crate
-cargo add laravel-rust-ptah        # or, in Cargo.toml: laravel-rust-ptah = "0.4"
+cargo add laravel-rust-ptah        # or, in Cargo.toml: laravel-rust-ptah = "0.5"
 ```
 
 3. Register the provider in `src/app.rs` (a package's commands only exist once its provider is
@@ -400,6 +400,10 @@ PtahServiceProvider::new()
 - **Files** (`image`, `file`): multipart; `colsUploadDisk` (`public`), `colsUploadPath`,
   `colsUploadMaxSize` (KB, 2048), `colsUploadAllowedTypes`; an `image` must really be an image, never
   SVG; replacing or clearing deletes the old file.
+- **Two people on the same record** (`conflictCheck {enabled}`, default `PTAH_CRUD_CONFLICT_CHECK`, on):
+  changes to different fields are both kept, with a message; when both changed the same field the update
+  answers 409 and the form asks which value to keep. A kanban card already moved by another person is
+  not moved again. A client that does not send `base` works as before.
 - **Form draft** (`formDraft {enabled, exclude, ttlDays}`, default `PTAH_CRUD_FORM_DRAFT`): kept in
   the browser; the server says the key, the allowed fields and the record's fingerprint.
 - **Read-only fields** (`colsReadonly`): shown in the form with `readonly: true`, even with
@@ -753,6 +757,7 @@ The Laravel for Rust 0.1.4 skeleton is React only (there is no Vue starter). `la
 | `PTAH_CRUD_FILTER_PANEL` | `accordion` | `modal`: filters open in a dialog |
 | `PTAH_CRUD_ROW_ACTIONS` | `merged` | `columns`: row actions in their own columns |
 | `PTAH_CRUD_FORM_DRAFT` | `false` | Form draft on screens without `formDraft.enabled` |
+| `PTAH_CRUD_CONFLICT_CHECK` | `true` | Two people on the same record, on screens without `conflictCheck.enabled` |
 | `PTAH_MASK_PRESETS` | (empty) | Mask presets on (`br`: cpf, cnpj, document, cep, phone, plate, pis, state registration) |
 | `PTAH_EXPORT_DISK` / `_PATH` | `local` / `ptah-exports` | Where queued exports are written |
 | `PTAH_EXPORT_TTL_HOURS` | `48` | How long a finished file stays (and the age `ptah:export-prune` clears) |
@@ -850,13 +855,14 @@ The Laravel for Rust 0.1.4 skeleton is React only (there is no Vue starter). `la
   action visibility).
 - **0.4.x** — Laravel for Rust **0.7 or newer** (`laravel-rust = ">=0.7"`, with no upper limit).
   Laravel for Rust 0.3 replaced its database API, so no single version of the crate builds on both.
+- **0.5.x** — still Laravel for Rust 0.7 or newer; two people on the same record (`@ptah-ui/kit` 0.3).
 - **1.0** — when Laravel for Rust leaves beta.
 
-Depend on `laravel-rust-ptah = "0.4"` (not an exact `=0.4.0`: `ptah:upgrade-check` warns about it).
+Depend on `laravel-rust-ptah = "0.5"` (not an exact `=0.5.0`: `ptah:upgrade-check` warns about it).
 
 **From 0.3 or older**, update Laravel for Rust first:
 
-1. In `Cargo.toml`, set `laravel-rust = "0.7"` and `laravel-rust-ptah = "0.4"`, then `cargo update`.
+1. In `Cargo.toml`, set `laravel-rust = "0.7"` and `laravel-rust-ptah = "0.5"`, then `cargo update`.
 2. Follow the upgrade guide of Laravel for Rust (`docs/upgrade.md` of the `laravel-rust` crate), one
    version at a time. The change that every application meets: in `database/migrations`, including the
    files that `ptah:forge` wrote, `AnyTransaction` is now `Transaction`.
