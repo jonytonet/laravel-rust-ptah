@@ -10,6 +10,7 @@
 screens configured in the database instead of hand-written — and ptah PHP users moving an app (or a
 part of it) to Rust, who can carry their screen configs over as they are.
 
+- website: [jonytonet.github.io/ptah](https://jonytonet.github.io/ptah/#rust)
 - crate: [`laravel-rust-ptah`](https://crates.io/crates/laravel-rust-ptah) (library name `ptah`)
 - front end: [`@ptah-ui/kit`](https://www.npmjs.com/package/@ptah-ui/kit) on npm (React 19 or Vue 3.5) — the same package ptah PHP's React/Vue stacks are built from
 - database: **PostgreSQL** (the `postgres` feature, on by default)
