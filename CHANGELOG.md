@@ -12,6 +12,8 @@ Rust leaves beta.
 
 ## [Unreleased]
 
+## [0.3.4] - 2026-12-28
+
 ### Security
 
 - **A queued job could answer with the permissions of the request that created it.** What a request
