@@ -176,9 +176,14 @@ pub(crate) async fn tree(request: &Request, settings: &MenuConfig) -> laravel::R
     }
 
     // As telas que este usuario pode abrir (o gate de leitura de cada uma).
+    let linked: Vec<Screen> = screens::all().into_iter().filter(|screen| screen.page.is_some() && screen.in_menu).collect();
+    if crate::modules::current().enforced() {
+        let configs: Vec<(String, String)> = linked.iter().map(|screen| (screen.table.clone(), screen.route())).collect();
+        crate::crud_store::preload(&configs).await?;
+    }
     let mut visible = Vec::new();
-    for screen in screens::all() {
-        if screen.page.is_some() && screen.in_menu && gate::can(&screen, request, Action::Read).await? {
+    for screen in linked {
+        if gate::can(&screen, request, Action::Read).await? {
             visible.push(screen);
         }
     }

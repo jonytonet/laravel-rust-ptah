@@ -83,6 +83,7 @@ mod php;
 mod prefs;
 mod qs;
 mod relations;
+mod request_memo;
 mod render;
 mod row;
 mod runtime;

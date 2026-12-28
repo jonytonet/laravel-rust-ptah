@@ -12,6 +12,17 @@ Rust leaves beta.
 
 ## [Unreleased]
 
+### Security
+
+- **A queued job could answer with the permissions of the request that created it.** What a request
+  already read of the permissions travelled in the payload of its jobs, so an export in the queue still
+  had a column that the person could no longer read. It now stays in the memory of the request.
+
+### Changed
+
+- **Fewer queries per request.** The config of a screen is read once per request, in one query, and
+  not twice for each permission checked; the menu reads the configs of its screens at once.
+
 ## [0.3.3] - 2026-12-27
 
 ### Security

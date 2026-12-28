@@ -62,7 +62,7 @@ async fn gate_ability(screen: Option<&Screen>, request: &Request, ability: &str)
     }
 }
 
-/// `permissions.permissionIdentifier` da config da tela (o memo do pedido evita reler).
+/// `permissions.permissionIdentifier` da config da tela.
 pub(crate) async fn identifier(table: &str) -> laravel::Result<Option<String>> {
     let config: Option<Value> = db::table("crud_configs")
         .select(["config"])
@@ -74,7 +74,7 @@ pub(crate) async fn identifier(table: &str) -> laravel::Result<Option<String>> {
 
 /// O mesmo para a config da rota de uma tela (caindo na global, como o runtime le a config).
 pub(crate) async fn identifier_for(table: &str, route: &str) -> laravel::Result<Option<String>> {
-    Ok(crate::crud_store::find(table, route).await?.as_ref().and_then(|row| identifier_of(&row.config)))
+    Ok(identifier_of(&*crate::crud_store::current(table, route).await?))
 }
 
 /// A chave do RBAC da config (so `permissionIdentifier`: o legado `identifier` nao gateia, como

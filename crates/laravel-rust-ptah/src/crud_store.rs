@@ -7,11 +7,14 @@
 //! No Rust a chave da config (`crud_configs.model`) e a TABELA da tela (`Screen::new(chave,
 //! tabela)`); a rota vazia e a config global.
 
+use std::sync::Arc;
+
 use laravel::db::{self, Value as Db, col};
 use serde_json::{Map, Value, json};
 
 use crate::catalog::Catalog;
 use crate::config::scalar_text;
+use crate::request_memo;
 
 // ── As listas do CrudConfigEnums ─────────────────────────────────────────────
 
@@ -607,10 +610,61 @@ pub async fn find_exact(model: &str, route: &str) -> laravel::Result<Option<Stor
 
 /// `find`: a config da rota e, sem ela, a global (`route = ''`).
 pub async fn find(model: &str, route: &str) -> laravel::Result<Option<StoredConfig>> {
-    if let Some(found) = find_exact(model, route).await? {
-        return Ok(Some(found));
+    let row = db::table("crud_configs")
+        .select(["id", "model", "route", "config"])
+        .filter(col("model").eq(model.to_owned()) & col("route").is_in(&[route.to_owned(), String::new()]))
+        // A rota vazia vem por ultimo.
+        .order_by(col("route").desc())
+        .first::<crate::row::JsonRow>()
+        .await?;
+    Ok(row.map(|crate::row::JsonRow(r)| row_of(r)))
+}
+
+/// O prefixo das configs em `request_memo`.
+const MEMO: &str = "config:";
+
+fn memo_key(model: &str, route: &str) -> String {
+    format!("{MEMO}{model}|{route}")
+}
+
+/// A config que uma tela usa (`Null` sem nenhuma), lida uma vez por pedido. Quem edita ou audita
+/// a config usa `find`, que sempre le do banco.
+pub(crate) async fn current(model: &str, route: &str) -> laravel::Result<Arc<Value>> {
+    let key = memo_key(model, route);
+    if let Some(known) = request_memo::get::<Arc<Value>>(&key).await {
+        return Ok(known);
     }
-    if route.is_empty() { Ok(None) } else { find_exact(model, "").await }
+    let config = Arc::new(find(model, route).await?.map_or(Value::Null, |row| row.config));
+    request_memo::put(&key, Arc::clone(&config)).await;
+    Ok(config)
+}
+
+/// Le de uma vez as configs que `current` vai pedir, por `(model, route)`.
+pub(crate) async fn preload(wanted: &[(String, String)]) -> laravel::Result<()> {
+    let mut missing = Vec::new();
+    for (model, route) in wanted {
+        if request_memo::get::<Arc<Value>>(&memo_key(model, route)).await.is_none() {
+            missing.push((model, route));
+        }
+    }
+    if missing.len() < 2 {
+        return Ok(());
+    }
+    let models: Vec<String> = missing.iter().map(|(model, _)| (*model).clone()).collect();
+    let mut routes: Vec<String> = missing.iter().map(|(_, route)| (*route).clone()).collect();
+    routes.push(String::new());
+    let rows = db::table("crud_configs")
+        .select(["id", "model", "route", "config"])
+        .filter(col("model").is_in(&models) & col("route").is_in(&routes))
+        .get::<crate::row::JsonRow>()
+        .await?;
+    let rows: Vec<StoredConfig> = rows.into_iter().map(|crate::row::JsonRow(r)| row_of(r)).collect();
+    for (model, route) in missing {
+        let of = |route: &str| rows.iter().find(|row| row.model == *model && row.route == route);
+        let config = of(route).or_else(|| of("")).map_or(Value::Null, |row| row.config.clone());
+        request_memo::put(&memo_key(model, route), Arc::new(config)).await;
+    }
+    Ok(())
 }
 
 /// Todas as linhas, por model e rota.
@@ -663,6 +717,7 @@ pub async fn write(model: &str, config: &Value, route: &str) -> laravel::Result<
             )
             .await?;
     }
+    request_memo::forget(MEMO).await;
     Ok(())
 }
 
@@ -678,6 +733,7 @@ pub async fn save(model: &str, config: &Value, route: &str) -> laravel::Result<R
 /// Muda a chave (`model`) de uma linha (o `--fix` do doctor).
 pub async fn rename(id: i64, model: &str) -> laravel::Result<()> {
     db::table("crud_configs").filter(col("id").eq(id)).update(db::Values::new().set("model", model.to_owned()).set("updated_at", db::raw!("CURRENT_TIMESTAMP"))).await?;
+    request_memo::forget(MEMO).await;
     Ok(())
 }
 
@@ -685,6 +741,7 @@ pub async fn rename(id: i64, model: &str) -> laravel::Result<()> {
 pub async fn write_id(id: i64, config: &Value) -> laravel::Result<()> {
     let config = &keep_select_order(config);
     db::table("crud_configs").filter(col("id").eq(id)).update(db::Values::new().set("config", Db::json(config.clone())).set("updated_at", db::raw!("CURRENT_TIMESTAMP"))).await?;
+    request_memo::forget(MEMO).await;
     Ok(())
 }
 
@@ -695,6 +752,7 @@ pub async fn delete(model: &str, route: &str) -> laravel::Result<bool> {
         return Ok(false);
     }
     db::table("crud_configs").filter(filter).delete().await?;
+    request_memo::forget(MEMO).await;
     Ok(true)
 }
 

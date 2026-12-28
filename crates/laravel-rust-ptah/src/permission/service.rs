@@ -5,7 +5,7 @@
 //! Cache: toda chave leva a geracao global e a do usuario (`ptah_perm_gver`,
 //! `ptah_perm_uver:{id}`, as mesmas do PHP). Mudar um papel, uma permissao, uma pagina ou um
 //! objeto sobe a global; mudar os papeis de um usuario sobe a dele — a chave antiga fica
-//! inalcancavel na hora, em qualquer driver de cache. O memo do pedido (no contexto) evita
+//! inalcancavel na hora, em qualquer driver de cache. O memo do pedido (`request_memo`) evita
 //! reler o mesmo mapa duas vezes numa requisicao; ele e esvaziado quando esta requisicao sobe
 //! uma geracao (uma revogacao no meio do pedido vale na proxima checagem).
 
@@ -19,12 +19,10 @@ use serde_json::{Map, Value, json};
 
 use super::engine::{self, Flags, Grant, PermissionMap};
 use crate::modules;
+use crate::request_memo;
 use crate::row::JsonRow;
 
 const GLOBAL_VERSION: &str = "ptah_perm_gver";
-const MEMO: &str = "ptah.permission.memo";
-/// O teto do memo do pedido (MEMO_MAX do PHP).
-const MEMO_MAX: usize = 100;
 
 // ── Quem pede ───────────────────────────────────────────────────────────────
 
@@ -59,36 +57,19 @@ pub(crate) async fn resolve_company(explicit: Option<i64>, request: Option<&Requ
 
 // ── O memo do pedido ────────────────────────────────────────────────────────
 
-fn in_app() -> bool {
-    laravel::context::Context::current().is_some()
+/// O prefixo das chaves do RBAC em `request_memo`.
+const MEMO: &str = "rbac:";
+
+async fn memo_get<T: Clone + 'static>(key: &str) -> Option<T> {
+    request_memo::get(&format!("{MEMO}{key}")).await
 }
 
-fn memo_get<T: DeserializeOwned>(key: &str) -> Option<T> {
-    if !in_app() {
-        return None;
-    }
-    let map: Map<String, Value> = laravel::context::get_hidden(MEMO)?;
-    serde_json::from_value(map.get(key)?.clone()).ok()
+async fn memo_put<T: Send + Sync + 'static>(key: &str, value: T) {
+    request_memo::put(&format!("{MEMO}{key}"), value).await;
 }
 
-fn memo_put(key: &str, value: impl Serialize) {
-    if !in_app() {
-        return;
-    }
-    let mut map: Map<String, Value> = laravel::context::get_hidden(MEMO).unwrap_or_default();
-    if map.len() >= MEMO_MAX {
-        map.clear();
-    }
-    if let Ok(value) = serde_json::to_value(value) {
-        map.insert(key.to_owned(), value);
-    }
-    laravel::context::add_hidden(MEMO, map);
-}
-
-fn memo_clear() {
-    if in_app() {
-        laravel::context::forget_hidden(MEMO);
-    }
+async fn memo_clear() {
+    request_memo::forget(MEMO).await;
 }
 
 // ── Cache por geracao ───────────────────────────────────────────────────────
@@ -100,11 +81,11 @@ fn user_version_key(user: i64) -> String {
 /// Uma geracao (1 quando nunca subiu, ou sem cache).
 async fn version(key: &str) -> i64 {
     let memo = format!("v:{key}");
-    if let Some(v) = memo_get::<i64>(&memo) {
+    if let Some(v) = memo_get::<i64>(&memo).await {
         return v;
     }
     let value = if modules::current().cache { cache::get::<i64>(key).await.ok().flatten().unwrap_or(1) } else { 1 };
-    memo_put(&memo, value);
+    memo_put(&memo, value).await;
     value
 }
 
@@ -121,11 +102,11 @@ async fn bump(key: &str) {
         }
         Err(error) => {
             tracing::warn!(%error, "ptah: nao consegui subir a geracao do cache de permissoes");
-            return memo_clear();
+            return memo_clear().await;
         }
     };
-    memo_clear();
-    memo_put(&format!("v:{key}"), next);
+    memo_clear().await;
+    memo_put(&format!("v:{key}"), next).await;
 }
 
 /// `clearCache(null)`: todos os usuarios (mudou um papel, uma permissao, uma pagina, um objeto).
@@ -147,16 +128,16 @@ async fn cache_key(kind: &str, user: i64, company: Option<i64>) -> String {
 /// O valor do memo, senao o do cache, senao o calculado (e guardado nos dois).
 async fn remember<T, F>(key: &str, compute: F) -> laravel::Result<T>
 where
-    T: Serialize + DeserializeOwned + Clone,
+    T: Serialize + DeserializeOwned + Clone + Send + Sync + 'static,
     F: AsyncFnOnce() -> laravel::Result<T>,
 {
-    if let Some(found) = memo_get::<T>(key) {
+    if let Some(found) = memo_get::<T>(key).await {
         return Ok(found);
     }
     let settings = modules::current();
     if settings.cache {
         if let Ok(Some(found)) = cache::get::<T>(key).await {
-            memo_put(key, &found);
+            memo_put(key, found.clone()).await;
             return Ok(found);
         }
     }
@@ -166,7 +147,7 @@ where
             tracing::debug!(%error, "ptah: cache de permissoes indisponivel");
         }
     }
-    memo_put(key, &value);
+    memo_put(key, value.clone()).await;
     Ok(value)
 }
 
@@ -344,10 +325,10 @@ pub async fn check(user: Option<i64>, key: &str, action: &str, company: Option<i
 
 async fn warn_unknown(key: &str) {
     let memo = format!("warned:{key}");
-    if memo_get::<bool>(&memo).is_some() {
+    if memo_get::<bool>(&memo).await.is_some() {
         return;
     }
-    memo_put(&memo, true);
+    memo_put(&memo, true).await;
     if let Ok(false) = is_known_key(key).await {
         tracing::warn!(
             "Ptah: permission key \"{key}\" is not a registered page object - ptah::can() denies it to every non-master user. Register it (ptah:permission:sync, /ptah-pages) or fix the key."
