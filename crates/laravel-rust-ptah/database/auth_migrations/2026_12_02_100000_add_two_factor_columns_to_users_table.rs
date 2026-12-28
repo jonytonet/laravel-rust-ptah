@@ -1,9 +1,9 @@
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 
 // As mesmas colunas do ptah PHP (2024_01_03_000001): um usuario vindo de la
 // traz o 2FA e a foto. Cada coluna so entra se faltar (Fortify/Jetstream
 // tambem criam algumas). So para frente: nada e removido.
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     let missing = [
         "two_factor_secret",
         "two_factor_recovery_codes",

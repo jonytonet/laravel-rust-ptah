@@ -1,9 +1,9 @@
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 
 // A mesma tabela do ptah PHP (2026_03_23_000002_create_ptah_ai_conversations_table + a
 // 2026_03_31_000003 que acrescenta user_id e title): a conversa inteira em JSON, por usuario.
 // So cria se faltar.
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     if tx.schema().has_table("ptah_ai_conversations").await? {
         return Ok(());
     }

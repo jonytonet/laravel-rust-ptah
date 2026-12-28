@@ -30,7 +30,7 @@ impl WriteError {
             Self::Hook(error) => crate::hooks::logged(ctx, hook, error),
             Self::Field(message) => message,
             Self::Db(error) => {
-                tracing::error!(screen = ctx.screen, %error, "ptah: a gravacao falhou");
+                tracing::error!(screen = ctx.screen, %error, "ptah: the write failed");
                 if laravel::config().app.debug {
                     crate::lang::tr("crud_save_error", &[("message", &error.to_string())])
                 } else {
@@ -43,7 +43,7 @@ impl WriteError {
 
 /// Um erro do banco (o `PDOException` do PHP): a mensagem traz SQL, tabela e valores.
 pub(crate) fn is_db_error(error: &laravel::Error) -> bool {
-    error.is::<laravel::db::QueryError>() || error.is::<laravel::db::sqlx::Error>() || error.chain().any(|e| e.is::<laravel::db::QueryError>() || e.is::<laravel::db::sqlx::Error>())
+    error.is::<laravel::db::QueryError>() || error.is::<laravel::db::DatabaseError>() || error.chain().any(|e| e.is::<laravel::db::QueryError>() || e.is::<laravel::db::DatabaseError>())
 }
 
 /// O motivo de uma exclusao que o banco recusou (`deleteFailed` do PHP 1.67.3): fora do debug, um
@@ -174,7 +174,7 @@ mod tests {
 
     #[test]
     fn exclusao_recusada_pelo_banco_sem_detalhe_fora_do_debug() {
-        let db = laravel::Error::from(laravel::db::sqlx::Error::Protocol("update or delete on table \"customers\" violates foreign key".into()));
+        let db = laravel::Error::from(laravel::db::DatabaseError::Protocol("update or delete on table \"customers\" violates foreign key".into()));
         assert!(is_db_error(&db));
         assert_eq!(delete_failed_message(&db, false), crate::lang::t("crud_delete_error_generic"));
         assert!(delete_failed_message(&db, true).contains("violates foreign key"), "em debug o erro de verdade");

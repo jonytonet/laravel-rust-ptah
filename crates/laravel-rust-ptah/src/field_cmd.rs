@@ -37,32 +37,32 @@ impl Report {
     }
 }
 
-/// Acrescenta um campo a uma entidade gerada: migration, model, API, config.
+/// Adds a field to a generated entity: migration, model, API, config.
 #[command("ptah:field")]
 pub async fn field(
-    /// A entidade como foi dada ao ptah:forge (Product; Catalog/Product tambem e aceito).
+    /// The entity as it was given to ptah:forge (Product; Catalog/Product is also accepted).
     entity: String,
-    /// So `add`.
+    /// Only `add`.
     action: String,
-    /// nome:tipo[:modificadores] — a sintaxe do --fields do ptah:forge.
+    /// name:type[:modifiers] — the syntax of --fields in ptah:forge.
     #[arg(required = true)]
     definition: Vec<String>,
-    /// O nome da tabela, quando nao e o do model (padrao: o que o forge gravou no model).
+    /// The name of the table, when it is not the one of the model (default: what forge wrote in the model).
     #[arg(long)]
     table: Option<String>,
-    /// Nao cria a migration.
+    /// Does not create the migration.
     #[arg(long)]
     no_migration: bool,
-    /// Nao poe a coluna nas crud_configs.
+    /// Does not add the column to crud_configs.
     #[arg(long)]
     no_config: bool,
-    /// Mostra o que mudaria, sem gravar nada.
+    /// Shows what would change, without writing anything.
     #[arg(long)]
     dry_run: bool,
     console: &mut Console,
 ) -> laravel::Result<u8> {
     if action != "add" {
-        console.error("So \"add\" e suportado. Renomear ou tirar uma coluna destroi dados — escreva essa migration a mao.");
+        console.error("Only \"add\" is supported. Renaming or dropping a column destroys data — write that migration by hand.");
         return Ok(1);
     }
     let raw = definition.iter().map(|d| d.trim()).filter(|d| !d.is_empty()).collect::<Vec<_>>().join(":");
@@ -74,25 +74,25 @@ pub async fn field(
         }
     };
     if parsed.len() != 1 {
-        console.error(format!("Campo invalido \"{raw}\" — esperado um campo como nome:tipo[:modificadores], nome em snake_case."));
+        console.error(format!("Invalid field \"{raw}\" — expected a field like name:type[:modifiers], with a snake_case name."));
         return Ok(1);
     }
     let field = &parsed[0];
     let entity = entity_name(&entity);
     if !forge::is_pascal(&entity) {
-        console.error(format!("Entidade invalida: `{entity}`. Use o nome dado ao ptah:forge (PascalCase)."));
+        console.error(format!("Invalid entity: `{entity}`. Use the name given to ptah:forge (PascalCase)."));
         return Ok(1);
     }
     let root = std::env::current_dir()?;
     let snake = forge::to_snake(&entity);
     let model_path = root.join("src").join("models").join(format!("{snake}.rs"));
     let Ok(model_code) = fs::read_to_string(&model_path) else {
-        console.error(format!("Model nao encontrado: {} — \"{entity}\" e o nome dado ao ptah:forge?", forge::rel(&root, &model_path)));
+        console.error(format!("Model not found: {} — is \"{entity}\" the name given to ptah:forge?", forge::rel(&root, &model_path)));
         return Ok(1);
     };
     let table = table.unwrap_or_else(|| table_of(&model_code).unwrap_or_else(|| forge::plural(&snake)));
     if !forge::is_ident(&table) {
-        console.error(format!("Tabela invalida: `{table}`."));
+        console.error(format!("Invalid table: `{table}`."));
         return Ok(1);
     }
     let mut report = Report(Vec::new());
@@ -168,34 +168,34 @@ async fn migration(root: &Path, field: &Field, table: &str, dry: bool, report: &
     let dir = root.join("database").join("migrations");
     let exists = fs::read_dir(&dir).ok().into_iter().flatten().filter_map(Result::ok).any(|e| e.file_name().to_string_lossy().ends_with(&format!("_{name}.rs")));
     if exists {
-        report.note(Status::Skip, format!("migration {name}"), "ja existe");
+        report.note(Status::Skip, format!("migration {name}"), "already exists");
         return;
     }
     // Sem banco acessivel: gera a migration mesmo assim.
     let mut catalog = crate::catalog::Catalog::default();
     if let Ok(true) = catalog.has_column(table, &field.name).await {
-        report.note(Status::Skip, format!("migration {name}"), format!("a coluna {table}.{} ja existe no banco", field.name));
+        report.note(Status::Skip, format!("migration {name}"), format!("the column {table}.{} already exists in the database", field.name));
         return;
     }
     let stamp = forge::next_migration_stamp(&dir);
     let path = dir.join(format!("{stamp}_{name}.rs"));
     if !dry && let Err(e) = forge::write(&path, &alter_migration(table, field)) {
-        report.note(Status::Warn, forge::rel(root, &path), format!("nao gravou: {e}"));
+        report.note(Status::Warn, forge::rel(root, &path), format!("not written: {e}"));
         return;
     }
-    report.note(Status::Done, forge::rel(root, &path), "so para frente (o Laravel Rust nao tem down(): para desfazer, outra migration)");
+    report.note(Status::Done, forge::rel(root, &path), "forward only (Laravel for Rust has no down(): to undo it, write another migration)");
     if !field.nullable && field.default.is_none() {
-        report.note(Status::Warn, format!("{table}.{}", field.name), "NOT NULL sem default: numa tabela com linhas o banco recusa — considere nullable ou :default(x)");
+        report.note(Status::Warn, format!("{table}.{}", field.name), "NOT NULL without a default: the database refuses it on a table with rows — consider nullable or :default(x)");
     }
 }
 
 /// A migration de alterar a tabela com o campo novo.
 pub(crate) fn alter_migration(table: &str, field: &Field) -> String {
     format!(
-        "use laravel::db::AnyTransaction;\n\n\
+        "use laravel::db::Transaction;\n\n\
          // Gerado por `ptah:field`. Migrations do Laravel Rust so andam para frente (nao ha down()):\n\
          // para desfazer, escreva outra migration.\n\
-         pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {{\n    \
+         pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {{\n    \
          tx.schema()\n        .alter(\"{table}\", |table| {{\n            {}\n        }})\n        .await\n}}\n",
         forge::column_line(field)
     )
@@ -290,7 +290,7 @@ fn openapi_with(json_text: &str, entity: &str, field: &Field) -> Option<String> 
 async fn crud_configs(table: &str, field: &Field, dry: bool, report: &mut Report) -> laravel::Result<()> {
     let rows: Vec<_> = crate::crud_store::all().await?.into_iter().filter(|r| r.model == table).collect();
     if rows.is_empty() {
-        report.note(Status::Warn, format!("crud_config {table}"), "nenhuma — ponha a coluna com ptah:config");
+        report.note(Status::Warn, format!("crud_config {table}"), "none — add the column with ptah:config");
         return Ok(());
     }
     let col = forge::config_col(field);
@@ -299,7 +299,7 @@ async fn crud_configs(table: &str, field: &Field, dry: bool, report: &mut Report
         let mut config = row.config.clone();
         let has = config.get("cols").and_then(Value::as_array).is_some_and(|cols| cols.iter().any(|c| c.get("colsNomeFisico").and_then(Value::as_str) == Some(field.name.as_str())));
         if has {
-            report.note(Status::Skip, label, "coluna ja configurada");
+            report.note(Status::Skip, label, "column already configured");
             continue;
         }
         if !config.is_object() {
@@ -310,10 +310,10 @@ async fn crud_configs(table: &str, field: &Field, dry: bool, report: &mut Report
             _ => config["cols"] = json!([col.clone()]),
         }
         if !dry && let Err(e) = crate::crud_store::save(table, &config, &row.route).await? {
-            report.note(Status::Warn, label, format!("a config foi recusada: {e}"));
+            report.note(Status::Warn, label, format!("the config was refused: {e}"));
             continue;
         }
-        report.note(Status::Done, label, format!("coluna {} \"{}\"", col["colsTipo"].as_str().unwrap_or_default(), col["colsNomeLogico"].as_str().unwrap_or_default()));
+        report.note(Status::Done, label, format!("column {} \"{}\"", col["colsTipo"].as_str().unwrap_or_default(), col["colsNomeLogico"].as_str().unwrap_or_default()));
     }
     Ok(())
 }
@@ -321,15 +321,15 @@ async fn crud_configs(table: &str, field: &Field, dry: bool, report: &mut Report
 fn apply(root: &Path, path: &Path, before: &str, after: Option<String>, what: &str, dry: bool, report: &mut Report) {
     let target = forge::rel(root, path);
     let Some(after) = after else {
-        report.note(Status::Warn, target, format!("{what}: nao achei onde o gerador poe — edite a mao"));
+        report.note(Status::Warn, target, format!("{what}: the place the generator writes to was not found — edit it by hand"));
         return;
     };
     if after == before {
-        report.note(Status::Skip, target, format!("{what}: ja estava"));
+        report.note(Status::Skip, target, format!("{what}: already there"));
         return;
     }
     if !dry && let Err(e) = forge::write(path, &after) {
-        report.note(Status::Warn, target, format!("{what}: nao gravou ({e})"));
+        report.note(Status::Warn, target, format!("{what}: not written ({e})"));
         return;
     }
     report.note(Status::Done, target, what);
@@ -345,8 +345,8 @@ fn print_report(console: &mut Console, report: &Report, dry: bool) -> u8 {
         console.line(format!("  {mark} {target}  {note}"));
     }
     let pending = report.0.iter().filter(|(s, ..)| *s == Status::Warn).count();
-    let mut tail = if dry { "Simulacao — nada gravado. ".to_owned() } else { String::new() };
-    tail.push_str(&if pending > 0 { format!("{pending} item(ns) para editar a mao (⚠).") } else { "Proximo: recompile e rode `migrate`.".to_owned() });
+    let mut tail = if dry { "Dry run — nothing written. ".to_owned() } else { String::new() };
+    tail.push_str(&if pending > 0 { format!("{pending} item(s) to edit by hand (⚠).") } else { "Next: recompile and run `migrate`.".to_owned() });
     console.line("");
     console.line(tail);
     0

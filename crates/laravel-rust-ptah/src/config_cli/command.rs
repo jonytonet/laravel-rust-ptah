@@ -280,68 +280,68 @@ pub(crate) fn declarative(
     Ok(())
 }
 
-/// Configura uma tela pela CLI: opcoes declarativas ou o assistente interativo.
+/// Configures a screen from the CLI: declarative options, or the interactive wizard.
 #[command("ptah:config")]
 #[allow(clippy::too_many_arguments, clippy::fn_params_excessive_bools)]
 pub async fn config(
-    /// A tela: a tabela, a chave de uma tela registrada ou o model do PHP (ex.: Product).
+    /// The screen: the table, the key of a registered screen, or the PHP model (e.g. Product).
     model: String,
-    /// Acrescenta/atualiza uma coluna: campo:tipo:modificador:opcao=valor.
+    /// Adds or updates a column: field:type:modifier:option=value.
     #[arg(long)]
     column: Vec<String>,
-    /// Acrescenta uma acao de linha: nome:tipo:valor:icon=...:color=...
+    /// Adds a row action: name:type:value:icon=...:color=...
     #[arg(long)]
     action: Vec<String>,
-    /// Acrescenta um filtro: campo:tipo:operator=...:label=...
+    /// Adds a filter: field:type:operator=...:label=...
     #[arg(long)]
     filter: Vec<String>,
-    /// Acrescenta um estilo de linha: campo:condicao:valor:css.
+    /// Adds a row style: field:condition:value:css.
     #[arg(long)]
     style: Vec<String>,
-    /// Acrescenta um JOIN: tipo:tabela:primeira=segunda:select=...
+    /// Adds a JOIN: type:table:first=second:select=...
     #[arg(long)]
     join: Vec<String>,
-    /// Muda uma chave geral: chave=valor.
+    /// Changes a general key: key=value.
     #[arg(long)]
     set: Vec<String>,
-    /// Muda uma permissao: acao=permissao.
+    /// Changes a permission: action=permission.
     #[arg(long)]
     permission: Vec<String>,
-    /// Mostra a config atual.
+    /// Shows the current config.
     #[arg(long)]
     list: bool,
-    /// Volta a config ao padrao (apaga a linha; pergunta antes).
+    /// Resets the config to the default (deletes the row; asks first).
     #[arg(long)]
     reset: bool,
-    /// Importa a config de um arquivo JSON.
+    /// Imports the config from a JSON file.
     #[arg(long)]
     import: Option<String>,
-    /// Exporta a config para um arquivo JSON.
+    /// Exports the config to a JSON file.
     #[arg(long)]
     export: Option<String>,
-    /// Sem o assistente: so as opcoes dadas.
+    /// Without the wizard: only the options given.
     #[arg(long)]
     non_interactive: bool,
-    /// A rota da config (vazio: a global).
+    /// The route of the config (empty: the global one).
     #[arg(long)]
     route: Option<String>,
-    /// Sem efeito (mantido para os scripts nao quebrarem).
+    /// No effect (kept so that scripts do not break).
     #[arg(long)]
     force: bool,
-    /// Mostra o que mudaria, sem gravar.
+    /// Shows what would change, without saving.
     #[arg(long)]
     dry_run: bool,
-    /// So estas secoes (virgula ou repetido): columns,actions,filters,styles,joins,general,permissions.
+    /// Only these sections (comma or repeated): columns,actions,filters,styles,joins,general,permissions.
     #[arg(long)]
     only: Vec<String>,
-    /// Pula estas secoes.
+    /// Skips these sections.
     #[arg(long)]
     skip: Vec<String>,
     console: &mut Console,
 ) -> laravel::Result<u8> {
     let Some(table) = resolve_table(&model).await? else {
         console.error(format!("Model '{model}' not found or is not a valid Eloquent model."));
-        console.line("  (No Rust: a tabela, a chave de uma tela registrada ou o model do PHP cuja tabela existe.)");
+        console.line("  (In Rust: the table, the key of a registered screen, or the PHP model whose table exists.)");
         return Ok(1);
     };
     if force {

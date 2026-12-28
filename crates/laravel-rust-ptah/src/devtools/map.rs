@@ -332,16 +332,16 @@ pub(crate) fn to_text(map: &Value) -> String {
     format!("{}\n", lines.join("\n"))
 }
 
-/// Um mapa compacto do projeto: entidades, campos, relacoes, telas, menu e TODOs pendentes.
+/// A compact map of the project: entities, fields, relations, screens, menu and pending TODOs.
 #[command("ptah:map")]
 pub async fn map(
-    /// A pasta dos models (padrao: src/models).
+    /// The folder of the models (default: src/models).
     #[arg(long)]
     models: Option<String>,
-    /// Saida em JSON.
+    /// JSON output.
     #[arg(long)]
     json: bool,
-    /// Tambem grava o mapa em .ptah/map.md (para um agente ler depois).
+    /// Also saves the map in .ptah/map.md (for an agent to read later).
     #[arg(long)]
     write: bool,
     console: &mut Console,

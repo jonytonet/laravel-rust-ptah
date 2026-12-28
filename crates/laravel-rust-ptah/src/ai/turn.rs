@@ -23,7 +23,7 @@ pub fn random_token(len: usize) -> String {
     let mut out = String::with_capacity(len);
     while out.len() < len {
         let mut bytes = [0u8; 64];
-        getrandom::fill(&mut bytes).expect("gerador do sistema");
+        getrandom::fill(&mut bytes).expect("system random generator");
         for b in bytes {
             if b < 248 && out.len() < len {
                 out.push(ALNUM[(b % 62) as usize] as char);
@@ -306,7 +306,7 @@ async fn run_tool(cfg: &AiConfig, who: &Who<'_>, staged: &Staged, call: &ToolCal
     match result {
         Ok(value) => value.to_string(),
         Err(error) => {
-            tracing::error!(tool = %call.name, error = %error, "ptah: tool de IA falhou durante a execucao.");
+            tracing::error!(tool = %call.name, error = %error, "ptah: an AI tool failed while running.");
             json!({ "error": true, "message": tr("ai_tool_failed", &[("tool", &call.name)]) }).to_string()
         }
     }

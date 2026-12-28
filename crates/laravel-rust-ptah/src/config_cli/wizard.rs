@@ -603,7 +603,7 @@ mod tests {
     use laravel::console::clap;
     use laravel::testing::MakesConsoleRequests;
 
-    /// So o assistente de coluna: imprime a coluna respondida.
+    /// Only the column wizard: prints the column that was answered.
     #[derive(clap::Parser)]
     #[command(name = "column-wizard")]
     struct ColumnWizard;

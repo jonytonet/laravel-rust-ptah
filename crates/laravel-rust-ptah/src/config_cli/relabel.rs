@@ -33,13 +33,13 @@ pub(crate) fn plan_for(config: &Value, all: bool) -> Vec<Change> {
     changes
 }
 
-/// Refaz os rotulos das colunas pelo humanizador (acentos por padrao; --all troca tudo).
+/// Redoes the column labels with the humanizer (accents by default; --all changes everything).
 #[command("ptah:config:relabel")]
 pub async fn relabel(
-    /// Mostra as trocas sem gravar.
+    /// Shows the changes without saving.
     #[arg(long)]
     dry_run: bool,
-    /// Troca todo rotulo diferente do humanizador (passa por cima da heuristica dos acentos).
+    /// Changes every label that differs from the humanizer (overrides the accent heuristic).
     #[arg(long)]
     all: bool,
     console: &mut Console,

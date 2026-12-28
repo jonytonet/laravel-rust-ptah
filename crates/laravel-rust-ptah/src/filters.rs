@@ -266,7 +266,7 @@ fn contains_folded(qualified: &str, text: &str) -> Condition {
         pattern.push(c);
     }
     pattern.push('%');
-    db::expr(db::raw!(db::sqlx::AssertSqlSafe(format!("lower({name}::text)")))).like_case_sensitive(db::raw!("lower({pattern})"))
+    db::expr(db::raw!(db::AssertSqlSafe(format!("lower({name}::text)")))).like_case_sensitive(db::raw!("lower({pattern})"))
 }
 
 /// Nenhuma linha (um valor que nao serve para a coluna).
@@ -846,10 +846,10 @@ pub fn masked_search_value(col: &Col, value: &str) -> String {
 mod tests {
     use super::*;
     use laravel::config::database::{ConnectionConfig, Database};
-    use laravel::db::{AnyConnection, DatabaseManager};
+    use laravel::db::{Connection, DatabaseManager};
     use serde_json::json;
 
-    fn conn() -> AnyConnection {
+    fn conn() -> Connection {
         DatabaseManager::new(&Database::default(), std::env::temp_dir())
             .connect(ConnectionConfig::new("postgres://ptah:ptah@127.0.0.1:1/ptah"))
             .expect("conexao preguicosa")

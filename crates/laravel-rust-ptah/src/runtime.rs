@@ -1174,7 +1174,7 @@ impl Runtime {
             Err(error) => {
                 // Como o PHP: o erro vira um aviso e uma lista vazia, e as preferencias
                 // (talvez a causa) sao esquecidas.
-                tracing::error!(screen = %self.screen.key, search = %self.search, %error, "ptah: erro ao carregar a listagem");
+                tracing::error!(screen = %self.screen.key, search = %self.search, %error, "ptah: error loading the listing");
                 let text = if self.search.is_empty() {
                     t("crud_load_error").to_owned()
                 } else {
@@ -1845,10 +1845,10 @@ impl Runtime {
                                 match bulk::find(class) {
                                     Some(handler) => {
                                         if let Err(error) = handler.handle(&scoped, &self.screen.key, key).await {
-                                            tracing::error!(action = custom, %error, "ptah: a acao em massa falhou");
+                                            tracing::error!(action = custom, %error, "ptah: the bulk action failed");
                                         }
                                     }
-                                    None => tracing::warn!(action = custom, class, "ptah: acao em massa sem BulkActionHandler registrado — nao chamada"),
+                                    None => tracing::warn!(action = custom, class, "ptah: bulk action without a registered BulkActionHandler — not called"),
                                 }
                             }
                             selected.clear();
@@ -2034,7 +2034,7 @@ impl Runtime {
                 return Ok(Vec::new());
             }
             let Some((source, key)) = crate::sd::find(&settings.target) else {
-                tracing::warn!(field, target = %settings.target, "ptah: searchdropdown service sem fonte registrada (lookup_source)");
+                tracing::warn!(field, target = %settings.target, "ptah: searchdropdown service without a registered source (lookup_source)");
                 return Ok(Vec::new());
             };
             let items = source.search(query, &key).await?;

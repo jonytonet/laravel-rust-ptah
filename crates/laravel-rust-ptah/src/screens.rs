@@ -171,7 +171,7 @@ static SCREENS: OnceLock<Vec<Screen>> = OnceLock::new();
 
 pub(crate) fn set(screens: Vec<Screen>) {
     for screen in screens.iter().filter(|s| s.key.contains("..")) {
-        tracing::warn!(key = %screen.key, "ptah: uma tela registrada nao pode ter `..` na chave (e a forma da chave de uma tela de detalhe) — ignorada");
+        tracing::warn!(key = %screen.key, "ptah: a registered screen cannot have `..` in its key (it is the form of the key of a detail screen) — ignored");
     }
     let _ = SCREENS.set(screens);
 }

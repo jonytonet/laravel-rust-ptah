@@ -200,18 +200,18 @@ pub(crate) fn search(query: &str, limit: usize) -> Vec<Value> {
     hits.into_iter().take(limit.max(1)).map(|(score, file, heading, body)| json!({"file": file, "heading": heading, "score": score, "body": body})).collect()
 }
 
-/// A referencia das opcoes do `ptah:config` por topico, tirada do proprio parser.
+/// The reference of the `ptah:config` options by topic, taken from the parser itself.
 #[command("ptah:docs")]
 pub async fn docs(
-    /// column, filter, style, action, join ou mask.
+    /// column, filter, style, action, join or mask.
     topic: Option<String>,
-    /// Procura nos READMEs e mostra as melhores secoes.
+    /// Searches the READMEs and shows the best sections.
     #[arg(long)]
     search: Option<String>,
-    /// Quantas secoes o --search mostra.
+    /// How many sections --search shows.
     #[arg(long, default_value_t = 3)]
     limit: usize,
-    /// Saida em JSON.
+    /// JSON output.
     #[arg(long)]
     json: bool,
     console: &mut Console,

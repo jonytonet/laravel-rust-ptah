@@ -53,10 +53,10 @@ pub(crate) fn stale(dir: &Path) -> Vec<String> {
         .collect()
 }
 
-/// Publica o JSON Schema da CrudConfig e os assets de IDE em .ptah/ide (a extensao do VS Code le dali).
+/// Publishes the JSON Schema of CrudConfig and the IDE assets in .ptah/ide (the VS Code extension reads them there).
 #[command("ptah:ide")]
 pub async fn ide(
-    /// A pasta (padrao: .ptah/ide).
+    /// The folder (default: .ptah/ide).
     #[arg(long)]
     path: Option<String>,
     console: &mut Console,

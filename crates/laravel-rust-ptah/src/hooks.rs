@@ -142,7 +142,7 @@ pub(crate) async fn delete_refusal(hooks: Option<&dyn CrudHooks>, ctx: &HookCont
 /// A mensagem da falha, registrando no log uma falha que nao foi pedida pelo hook.
 pub(crate) fn logged(ctx: &HookContext<'_>, hook: &str, error: HookError) -> String {
     if let HookError::Failed(inner) = &error {
-        tracing::error!(screen = ctx.screen, hook, error = %inner, "ptah: o hook falhou");
+        tracing::error!(screen = ctx.screen, hook, error = %inner, "ptah: the hook failed");
     }
     error.message()
 }

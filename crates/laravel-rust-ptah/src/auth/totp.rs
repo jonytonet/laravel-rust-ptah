@@ -17,7 +17,7 @@ const ALPHABET: &[u8; 32] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 /// Um segredo novo: 20 bytes aleatorios (160 bits, o que a RFC 4226 recomenda), em base32.
 pub fn generate_secret() -> laravel::Result<String> {
     let mut bytes = [0u8; 20];
-    getrandom::fill(&mut bytes).map_err(|e| laravel::Error::msg(format!("sem aleatoriedade do sistema: {e}")))?;
+    getrandom::fill(&mut bytes).map_err(|e| laravel::Error::msg(format!("no system randomness: {e}")))?;
     Ok(base32_encode(&bytes))
 }
 
@@ -58,7 +58,7 @@ pub fn base32_decode(text: &str) -> Option<Vec<u8>> {
 
 /// O codigo HOTP (RFC 4226) do contador, com 6 digitos.
 pub fn hotp(key: &[u8], counter: u64) -> String {
-    let mut mac = <Hmac<Sha1> as KeyInit>::new_from_slice(key).expect("HMAC aceita chave de qualquer tamanho");
+    let mut mac = <Hmac<Sha1> as KeyInit>::new_from_slice(key).expect("HMAC takes a key of any size");
     mac.update(&counter.to_be_bytes());
     let digest = mac.finalize().into_bytes();
     let offset = (digest[digest.len() - 1] & 0x0f) as usize;

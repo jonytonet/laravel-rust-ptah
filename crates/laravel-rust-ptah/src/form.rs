@@ -804,7 +804,7 @@ pub async fn destroy(Params((key, id)): Params<(String, String)>, request: Reque
     // O banco recusou (uma FK, por exemplo): 422 com o motivo, como o `destroy` do PHP; fora do
     // debug sem SQL nem valores (PHP 1.67.3). Antes saia um 500.
     if let Err(error) = done {
-        tracing::warn!(screen = %screen.key, id = %scalar_text(&key_value), %error, "ptah: exclusao recusada");
+        tracing::warn!(screen = %screen.key, id = %scalar_text(&key_value), %error, "ptah: delete refused");
         let text = crate::write::delete_failed_message(&error, laravel::config().app.debug);
         return Ok((StatusCode::UNPROCESSABLE_ENTITY, Json(json!({ "ok": false, "messages": [{ "text": text, "level": "danger" }] }))).into_response());
     }
@@ -898,7 +898,7 @@ pub(crate) fn apply_formula(cfg: &ScreenConfig, field: &str, data: &mut Map<Stri
             }
         }
         Ok(_) => {}
-        Err(error) => tracing::warn!(field, expression = formula, %error, "ptah: a formula onChange falhou"),
+        Err(error) => tracing::warn!(field, expression = formula, %error, "ptah: the onChange formula failed"),
     }
 }
 

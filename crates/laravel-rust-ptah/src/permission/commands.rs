@@ -17,10 +17,10 @@ use super::{admin, engine, identifier_of, service};
 use crate::modules;
 use crate::row::JsonRow;
 
-/// Liga um modulo opcional no `.env` do app.
+/// Turns on an optional module in the `.env` of the app.
 #[command("ptah:module")]
 pub async fn module(
-    /// `company`, `permissions`, `notifications` ou `list`.
+    /// `company`, `permissions`, `notifications`, `ai_agent` or `list`.
     name: String,
     console: &mut Console,
 ) -> laravel::Result<u8> {
@@ -34,7 +34,7 @@ pub async fn module(
         "ai_agent" => &["PTAH_MODULE_AI_AGENT"],
         "list" => {
             let settings = modules::current();
-            let on = |b: bool| if b { "ligado" } else { "desligado" };
+            let on = |b: bool| if b { "on" } else { "off" };
             console.line(format!("company        PTAH_MODULE_COMPANY        {}", on(settings.company)));
             console.line(format!("permissions    PTAH_MODULE_PERMISSIONS    {}", on(settings.permissions)));
             console.line(format!("notifications  PTAH_MODULE_NOTIFICATIONS  {}", on(crate::notification::current().enabled)));
@@ -42,7 +42,7 @@ pub async fn module(
             return Ok(0);
         }
         other => {
-            console.error(format!("Modulo desconhecido: `{other}`. Use company, permissions, notifications, ai_agent ou list."));
+            console.error(format!("Unknown module: `{other}`. Use company, permissions, notifications, ai_agent or list."));
             return Ok(1);
         }
     };
@@ -54,26 +54,26 @@ pub async fn module(
     }
     std::fs::write(&env, text)?;
     console.line("");
-    console.line("Agora:");
+    console.line("Next:");
     if name == "ai_agent" {
-        console.line("  laravel migrate                 (as tabelas ptah_ai_model_configs e ptah_ai_conversations)");
-        console.line("  Abra /ptah-ai/models e crie um provedor (ativo e padrao); o chat aparece no layout.");
-        console.line("  Ferramentas do app: .ai_tool(...) no PtahServiceProvider; comandos: .ai_command(...).");
+        console.line("  laravel migrate                 (the tables ptah_ai_model_configs and ptah_ai_conversations)");
+        console.line("  Open /ptah-ai/models and create a provider (active and default); the chat shows in the layout.");
+        console.line("  Tools of the app: .ai_tool(...) in PtahServiceProvider; commands: .ai_command(...).");
         return Ok(0);
     }
     if name == "notifications" {
-        console.line("  laravel migrate                 (a tabela ptah_notifications)");
-        console.line("  Envie com ptah::notify / notify_role / notify_all, ou regras `notifications.rules` na config da tela");
-        console.line("  (entregues pela fila: rode `laravel queue:work`, ou PTAH_NOTIFICATIONS_QUEUE_CONNECTION=sync).");
-        console.line("  Tempo real: PTAH_NOTIFICATIONS_BROADCAST=true + ptah::notification_channels(channel) no src/routes/channels.rs.");
-        console.line("  Retencao: laravel ptah:notification-prune --days=30 (agende no app, se quiser).");
+        console.line("  laravel migrate                 (the ptah_notifications table)");
+        console.line("  Send with ptah::notify / notify_role / notify_all, or `notifications.rules` in the config of the screen");
+        console.line("  (delivered by the queue: run `laravel queue:work`, or PTAH_NOTIFICATIONS_QUEUE_CONNECTION=sync).");
+        console.line("  Real time: PTAH_NOTIFICATIONS_BROADCAST=true + ptah::notification_channels(channel) in src/routes/channels.rs.");
+        console.line("  Retention: laravel ptah:notification-prune --days=30 (schedule it in the app if you want).");
         return Ok(0);
     }
-    console.line("  laravel migrate                 (as tabelas ptah_companies e, com permissions, as do RBAC)");
-    console.line("  laravel ptah:seed-defaults      (empresa padrao; com permissions, o role MASTER e o admin)");
+    console.line("  laravel migrate                 (the ptah_companies tables and, with permissions, the RBAC ones)");
+    console.line("  laravel ptah:seed-defaults      (default company; with permissions, the MASTER role and the admin)");
     if name == "permissions" {
-        console.line("  laravel ptah:permission:sync    (as telas com permissionIdentifier viram paginas/objetos)");
-        console.line("  Auditoria: PTAH_PERMISSION_AUDIT=true; poda: laravel ptah:audit-prune --days=90");
+        console.line("  laravel ptah:permission:sync    (screens with a permissionIdentifier become pages/objects)");
+        console.line("  Audit: PTAH_PERMISSION_AUDIT=true; pruning: laravel ptah:audit-prune --days=90");
     }
     Ok(0)
 }
@@ -105,18 +105,18 @@ fn initials4(name: &str) -> String {
     crate::menu::fold(name).chars().filter(|c| !c.is_whitespace()).take(4).collect::<String>().to_uppercase()
 }
 
-/// A empresa padrao, o departamento Administration, o role MASTER e o admin com o vinculo.
+/// The default company, the Administration department, the MASTER role and the admin with the binding.
 #[command("ptah:seed-defaults")]
 pub async fn seed_defaults(console: &mut Console) -> laravel::Result<u8> {
     let settings = modules::current();
     if !settings.company_on() {
-        console.warn("Os modulos estao desligados: rode `laravel ptah:module company` (ou permissions) antes.");
+        console.warn("The modules are off: run `laravel ptah:module company` (or permissions) first.");
         return Ok(1);
     }
     let app_name = laravel::config().app.name.clone();
     let company = match db::table(crate::company::TABLE).filter(col("is_default").eq(true)).first::<JsonRow>().await? {
         Some(JsonRow(row)) => {
-            console.info(format!("Empresa padrao: {}", row.get("name").and_then(Value::as_str).unwrap_or_default()));
+            console.info(format!("Default company: {}", row.get("name").and_then(Value::as_str).unwrap_or_default()));
             row.get("id").and_then(Value::as_i64).unwrap_or(0)
         }
         None => {
@@ -133,7 +133,7 @@ pub async fn seed_defaults(console: &mut Console) -> laravel::Result<u8> {
                     "id",
                 )
                 .await?;
-            console.success(format!("Empresa padrao criada: {app_name}"));
+            console.success(format!("Default company created: {app_name}"));
             id
         }
     };
@@ -150,7 +150,7 @@ pub async fn seed_defaults(console: &mut Console) -> laravel::Result<u8> {
                     "id",
                 )
                 .await?;
-            console.success("Departamento criado: Administration");
+            console.success("Department created: Administration");
             id
         }
     };
@@ -171,7 +171,7 @@ pub async fn seed_defaults(console: &mut Console) -> laravel::Result<u8> {
                     "id",
                 )
                 .await?;
-            console.success("Role MASTER criado.");
+            console.success("MASTER role created.");
             id
         }
     };
@@ -188,7 +188,7 @@ pub async fn seed_defaults(console: &mut Console) -> laravel::Result<u8> {
                 Some(p) => (p, false),
                 None => {
                     let mut random = [0u8; 12];
-                    getrandom::fill(&mut random).expect("gerador do sistema");
+                    getrandom::fill(&mut random).expect("system random generator");
                     (random.iter().map(|b| format!("{b:02x}")).collect::<String>(), true)
                 }
             };
@@ -204,43 +204,43 @@ pub async fn seed_defaults(console: &mut Console) -> laravel::Result<u8> {
                     key,
                 )
                 .await?;
-            console.success(format!("Admin criado: {email}"));
+            console.success(format!("Admin created: {email}"));
             if generated {
-                console.warn(format!("Senha gerada (copie agora, aparece so uma vez): {password}"));
+                console.warn(format!("Generated password (copy it now, it is shown only once): {password}"));
             }
             Some(id)
         }
     };
     let Some(admin_id) = admin_id else {
-        console.warn("O id do admin nao e inteiro: vincule o role MASTER pela tela de usuarios.");
+        console.warn("The id of the admin is not an integer: give them the MASTER role in the users screen.");
         return Ok(0);
     };
     // MASTER e global: o vinculo vai sem empresa (o PHP grava a empresa padrao e o ignora).
     let _ = company;
     service::sync_role(admin_id, master, &[]).await?;
-    console.success(format!("Vinculo admin x MASTER (global) pronto."));
+    console.success(format!("Admin x MASTER (global) binding ready."));
     Ok(0)
 }
 
-/// Cadastra o `permissionIdentifier` de cada config como pagina + objeto (`main`).
+/// Registers the `permissionIdentifier` of each config as page + object (`main`).
 #[command("ptah:permission:sync")]
 pub async fn permission_sync(
-    /// O role que recebe as acoes (com --grant).
+    /// The role that receives the actions (with --grant).
     #[arg(long)]
     role: Option<String>,
-    /// As acoes a ACRESCENTAR (create,read,update,delete ou "all"); nunca revoga.
+    /// The actions to ADD (create,read,update,delete or "all"); never revokes.
     #[arg(long)]
     grant: Option<String>,
-    /// So nestas chaves (padrao: todas).
+    /// Only these keys (default: all).
     #[arg(long)]
     key: Vec<String>,
-    /// Mostra sem gravar.
+    /// Shows without saving.
     #[arg(long)]
     dry_run: bool,
     console: &mut Console,
 ) -> laravel::Result<u8> {
     if role.is_some() != grant.is_some() {
-        console.error("--role e --grant vao juntos.");
+        console.error("--role and --grant go together.");
         return Ok(1);
     }
     let actions: Vec<&'static str> = match &grant {
@@ -252,7 +252,7 @@ pub async fn permission_sync(
                 match engine::action(part) {
                     Some(a) => out.push(a),
                     None => {
-                        console.error(format!("Acao invalida em --grant: `{}`. Validas: create, read, update, delete ou \"all\".", part.trim()));
+                        console.error(format!("Invalid action in --grant: `{}`. Valid: create, read, update, delete or \"all\".", part.trim()));
                         return Ok(1);
                     }
                 }
@@ -264,7 +264,7 @@ pub async fn permission_sync(
         Some(name) => match db::table("ptah_roles").filter(col("name").eq(name.clone()) & col("deleted_at").is_null()).first::<JsonRow>().await? {
             Some(JsonRow(r)) => r.get("id").and_then(Value::as_i64),
             None => {
-                console.error(format!("Role `{name}` nao encontrado."));
+                console.error(format!("Role `{name}` not found."));
                 return Ok(1);
             }
         },
@@ -301,10 +301,10 @@ pub async fn permission_sync(
             objects += usize::from(object.is_none());
             granted += usize::from(wants_grant);
             console.line(format!(
-                "  previa [{model}] chave={obj_key} -> pagina {}, objeto {}{}",
-                if page.is_some() { "existe" } else { "seria criada" },
-                if object.is_some() { "existe" } else { "seria criado" },
-                if wants_grant { format!(", daria [{}] a '{}'", actions.join(","), role.clone().unwrap_or_default()) } else { String::new() }
+                "  preview [{model}] key={obj_key} -> page {}, object {}{}",
+                if page.is_some() { "exists" } else { "would be created" },
+                if object.is_some() { "exists" } else { "would be created" },
+                if wants_grant { format!(", would grant [{}] to '{}'", actions.join(","), role.clone().unwrap_or_default()) } else { String::new() }
             ));
             continue;
         }
@@ -356,28 +356,28 @@ pub async fn permission_sync(
     }
     let prefix = if dry_run { "Previa: " } else { "" };
     let mut summary = format!(
-        "{prefix}{checked} config(s) com chave ({skipped} sem permissionIdentifier): {pages} pagina(s) {}, {objects} objeto(s) {}",
-        if dry_run { "a criar" } else { "criada(s)" },
-        if dry_run { "a criar" } else { "criado(s)" }
+        "{prefix}{checked} config(s) with a key ({skipped} without permissionIdentifier): {pages} page(s) {}, {objects} object(s) {}",
+        if dry_run { "to create" } else { "created" },
+        if dry_run { "to create" } else { "created" }
     );
     if let Some(name) = &role {
-        summary.push_str(&format!(", {granted} concessao(oes) {} '{name}'", if dry_run { "a dar ao role" } else { "dada(s) ao role" }));
+        summary.push_str(&format!(", {granted} grant(s) {} '{name}'", if dry_run { "to give to the role" } else { "given to the role" }));
     }
     console.info(summary);
     Ok(0)
 }
 
-/// Explica por que `ptah::can()` concede ou nega uma acao numa chave para um usuario.
+/// Explains why `ptah::can()` grants or denies an action on a key to a user.
 #[command("ptah:permission:why")]
 pub async fn permission_why(
-    /// O id ou o e-mail do usuario.
+    /// The id or the e-mail of the user.
     user: String,
-    /// A chave (simples, ou `pagina::obj_key` / `pagina::secao::obj_key`).
+    /// The key (bare, or `page::obj_key` / `page::section::obj_key`).
     obj_key: String,
-    /// A acao: create, read, update ou delete.
+    /// The action: create, read, update or delete.
     #[arg(long, default_value = "read")]
     action: String,
-    /// A empresa do contexto (sem ela, so os papeis globais: no console nao ha sessao).
+    /// The company of the context (without it, only the global roles: the console has no session).
     #[arg(long)]
     company: Option<i64>,
     console: &mut Console,
@@ -388,23 +388,23 @@ pub async fn permission_why(
         Err(_) => db::table(table).filter(col("email").eq(user.clone())).first::<JsonRow>().await?.and_then(|JsonRow(r)| r.get(key).and_then(Value::as_i64)),
     };
     let Some(user_id) = user_id else {
-        console.error(format!("Usuario `{user}` nao encontrado (nem como id, nem como e-mail em {table})."));
+        console.error(format!("User `{user}` not found (neither as an id nor as an e-mail in {table})."));
         return Ok(1);
     };
     let Some(action) = engine::action(&action) else {
-        console.error(format!("Acao invalida: `{action}`. Validas: create, read, update, delete."));
+        console.error(format!("Invalid action: `{action}`. Valid: create, read, update, delete."));
         return Ok(1);
     };
-    console.line("Contexto de empresa:");
+    console.line("Company context:");
     match company {
-        Some(c) => console.line(format!("  --company informado: {c}")),
+        Some(c) => console.line(format!("  --company given: {c}")),
         None => {
-            console.line("  --company NAO informado: no console nao ha sessao.");
-            console.line("  Apenas os papeis GLOBAIS (company_id nulo) contam. Use --company=<id> para simular uma empresa.");
+            console.line("  --company NOT given: the console has no session.");
+            console.line("  Only the GLOBAL roles (null company_id) count. Use --company=<id> to simulate a company.");
         }
     }
     console.line("");
-    console.line("Papeis (ptah_user_roles) do usuario:");
+    console.line("Roles (ptah_user_roles) of the user:");
     let roles = db::query!(
         "SELECT ur.id, ur.is_active, ur.company_id, ur.deleted_at, r.name, r.is_master, r.is_active AS role_active, r.deleted_at AS role_deleted \
          FROM ptah_user_roles ur LEFT JOIN ptah_roles r ON r.id = ur.role_id WHERE ur.user_id = {user_id} ORDER BY ur.id"
@@ -412,50 +412,50 @@ pub async fn permission_why(
     .select_as::<JsonRow>()
     .await?;
     if roles.is_empty() {
-        console.line("  (nenhum)");
+        console.line("  (none)");
     }
     for JsonRow(r) in &roles {
         let mut reasons = Vec::new();
         if !r.get("deleted_at").is_none_or(Value::is_null) {
-            reasons.push("removido (lixeira)".to_owned());
+            reasons.push("removed (trash)".to_owned());
         }
         if r.get("is_active") != Some(&Value::Bool(true)) {
-            reasons.push("vinculo inativo".to_owned());
+            reasons.push("inactive binding".to_owned());
         }
         if r.get("name").is_none_or(Value::is_null) || !r.get("role_deleted").is_none_or(Value::is_null) {
-            reasons.push("role inexistente".to_owned());
+            reasons.push("the role does not exist".to_owned());
         } else if r.get("role_active") != Some(&Value::Bool(true)) {
-            reasons.push("role inativo".to_owned());
+            reasons.push("inactive role".to_owned());
         }
         let bound = r.get("company_id").and_then(Value::as_i64);
         if let Some(b) = bound {
             if company != Some(b) {
-                reasons.push(format!("empresa diferente (vinculo={b}, contexto={})", company.map_or_else(|| "nenhuma".into(), |c| c.to_string())));
+                reasons.push(format!("another company (binding={b}, context={})", company.map_or_else(|| "none".into(), |c| c.to_string())));
             }
         }
         console.line(format!(
-            "  role='{}' master={} empresa={} -> {}",
-            r.get("name").and_then(Value::as_str).unwrap_or("(ausente)"),
+            "  role='{}' master={} company={} -> {}",
+            r.get("name").and_then(Value::as_str).unwrap_or("(missing)"),
             r.get("is_master") == Some(&Value::Bool(true)),
             bound.map_or_else(|| "global".into(), |b| b.to_string()),
-            if reasons.is_empty() { "CONTA".to_owned() } else { format!("NAO CONTA: {}", reasons.join("; ")) }
+            if reasons.is_empty() { "COUNTS".to_owned() } else { format!("DOES NOT COUNT: {}", reasons.join("; ")) }
         ));
     }
     console.line("");
     let literal = !db::query!("SELECT 1 FROM ptah_page_objects WHERE obj_key = {obj_key} LIMIT 1").select_as::<JsonRow>().await?.is_empty();
     let (bare, page, section) = engine::decompose(&obj_key, literal);
-    console.line(format!("Objetos com obj_key='{bare}':"));
+    console.line(format!("Objects with obj_key='{bare}':"));
     let objects = db::query!(
         "SELECT po.id, po.section, po.is_active, p.slug, p.is_active AS page_active FROM ptah_page_objects po LEFT JOIN ptah_pages p ON p.id = po.page_id WHERE po.obj_key = {bare}"
     )
     .select_as::<JsonRow>()
     .await?;
     if objects.is_empty() {
-        console.line("  (nenhum)");
+        console.line("  (none)");
     }
     for JsonRow(o) in &objects {
         console.line(format!(
-            "  pagina='{}' (ativa={}) secao='{}' ativo={}",
+            "  page='{}' (active={}) section='{}' active={}",
             o.get("slug").and_then(Value::as_str).unwrap_or("(ausente)"),
             o.get("page_active") == Some(&Value::Bool(true)),
             o.get("section").and_then(Value::as_str).unwrap_or_default(),
@@ -463,19 +463,19 @@ pub async fn permission_why(
         ));
     }
     console.line("");
-    console.line("Resultado por acao:");
+    console.line("Result per action:");
     for a in engine::ACTIONS {
         let ok = service::check(Some(user_id), &obj_key, a, company, &service::Origin::default()).await?;
-        console.line(format!("  {} {a}{}", if ok { "concedido" } else { "negado   " }, if a == action { "  <- a acao pedida" } else { "" }));
+        console.line(format!("  {} {a}{}", if ok { "granted  " } else { "denied   " }, if a == action { "  <- the action asked for" } else { "" }));
     }
     console.line("");
     if service::check(Some(user_id), &obj_key, action, company, &service::Origin::default()).await? {
-        console.success(format!("CONCEDIDO: o usuario pode '{action}' em '{obj_key}'."));
+        console.success(format!("GRANTED: the user can '{action}' on '{obj_key}'."));
         return Ok(0);
     }
     let reason = diagnose(&objects, page.as_deref(), section.as_deref(), &roles, user_id, action, company).await?;
-    console.error(format!("NEGADO: o usuario NAO pode '{action}' em '{obj_key}'."));
-    console.line(format!("Peca faltante: {reason}"));
+    console.error(format!("DENIED: the user can NOT '{action}' on '{obj_key}'."));
+    console.line(format!("What is missing: {reason}"));
     Ok(1)
 }
 
@@ -485,21 +485,21 @@ async fn diagnose(objects: &[JsonRow], page: Option<&str>, section: Option<&str>
         .filter(|JsonRow(o)| page.is_none_or(|p| o.get("slug").and_then(Value::as_str) == Some(p)) && section.is_none_or(|s| o.get("section").and_then(Value::as_str) == Some(s)))
         .collect();
     if matching.is_empty() {
-        return Ok("nenhum objeto cadastrado com essa chave (ptah:permission:sync ou a tela de paginas).".into());
+        return Ok("no object is registered with this key (ptah:permission:sync or the pages screen).".into());
     }
     let active: Vec<&&JsonRow> = matching.iter().filter(|JsonRow(o)| o.get("is_active") == Some(&Value::Bool(true))).collect();
     if active.is_empty() {
-        return Ok("o objeto existe mas esta inativo.".into());
+        return Ok("the object exists but is inactive.".into());
     }
     let usable: Vec<i64> = active.iter().filter(|JsonRow(o)| o.get("page_active") == Some(&Value::Bool(true))).filter_map(|JsonRow(o)| o.get("id").and_then(Value::as_i64)).collect();
     if usable.is_empty() {
-        return Ok("o objeto esta ativo, mas a pagina dele esta inativa.".into());
+        return Ok("the object is active, but its page is inactive.".into());
     }
     let counting = roles.iter().any(|JsonRow(r)| {
         r.get("deleted_at").is_none_or(Value::is_null) && r.get("is_active") == Some(&Value::Bool(true)) && r.get("role_active") == Some(&Value::Bool(true)) && r.get("role_deleted").is_none_or(Value::is_null)
     });
     if !counting {
-        return Ok("o usuario nao tem nenhum papel ativo.".into());
+        return Ok("the user has no active role.".into());
     }
     let column = format!("can_{action}");
     let binds = db::query!(
@@ -509,47 +509,47 @@ async fn diagnose(objects: &[JsonRow], page: Option<&str>, section: Option<&str>
     .select_as::<JsonRow>()
     .await?;
     if binds.is_empty() {
-        return Ok("nenhuma permissao liga os papeis ativos do usuario a este objeto.".into());
+        return Ok("no permission links the active roles of the user to this object.".into());
     }
     let granting: Vec<&JsonRow> = binds.iter().filter(|JsonRow(b)| b.get(&column) == Some(&Value::Bool(true))).collect();
     if granting.is_empty() {
-        return Ok(format!("existe o vinculo, mas {column}=false em todos os papeis ativos do usuario."));
+        return Ok(format!("the link exists, but {column}=false in every active role of the user."));
     }
     if granting.iter().all(|JsonRow(b)| !b.get("deleted_at").is_none_or(Value::is_null)) {
-        return Ok(format!("o vinculo que dava {column}=true foi removido (lixeira)."));
+        return Ok(format!("the link that gave {column}=true was removed (trash)."));
     }
     let companies: Vec<String> = granting.iter().map(|JsonRow(b)| b.get("bound_company").and_then(Value::as_i64).map_or_else(|| "global".into(), |c| c.to_string())).collect();
     Ok(format!(
-        "ha um grant valido, mas so na(s) empresa(s) [{}] — o contexto e {}.",
+        "there is a valid grant, but only in the company(ies) [{}] — the context is {}.",
         companies.join(", "),
-        company.map_or_else(|| "nenhuma empresa".into(), |c| format!("a empresa {c}"))
+        company.map_or_else(|| "no company".into(), |c| format!("the company {c}"))
     ))
 }
 
-/// Apaga a auditoria mais velha que a janela (DESTRUTIVO; `--dry-run` so conta).
+/// Deletes the audit older than the window (DESTRUCTIVE; `--dry-run` only counts).
 #[command("ptah:audit-prune")]
 pub async fn audit_prune(
-    /// A janela em dias (padrao: PTAH_PERMISSION_AUDIT_RETENTION_DAYS, 90).
+    /// The window in days (default: PTAH_PERMISSION_AUDIT_RETENTION_DAYS, 90).
     #[arg(long)]
     days: Option<i64>,
-    /// Quantas linhas por lote.
+    /// How many rows per batch.
     #[arg(long, default_value_t = 1000)]
     chunk: u64,
-    /// So conta.
+    /// Only counts.
     #[arg(long)]
     dry_run: bool,
     console: &mut Console,
 ) -> laravel::Result<u8> {
     let days = days.unwrap_or_else(|| modules::current().audit_retention_days);
     if days < 1 {
-        console.error(format!("--days deve ser >= 1 (recebido: {days}) — recusado para nao apagar a tabela inteira."));
+        console.error(format!("--days must be >= 1 (got: {days}) — refused, so as not to delete the whole table."));
         return Ok(1);
     }
     let chunk = chunk.max(1) as i64;
     let interval = format!("{days} days");
     if dry_run {
         let count = db::query!("SELECT COUNT(*) FROM ptah_permission_audits WHERE created_at < CURRENT_TIMESTAMP - CAST({interval} AS interval)").scalar::<i64>().await?.unwrap_or(0);
-        console.info(format!("Previa: {count} registro(s) de auditoria anteriores a {days} dia(s) seriam removidos (nada foi apagado)."));
+        console.info(format!("Preview: {count} audit record(s) older than {days} day(s) would be removed (nothing was deleted)."));
         return Ok(0);
     }
     let mut deleted: u64 = 0;
@@ -565,9 +565,9 @@ pub async fn audit_prune(
         }
     }
     if deleted == 0 {
-        console.info(format!("Nenhum registro de auditoria anterior a {days} dia(s) — nada a remover."));
+        console.info(format!("No audit record older than {days} day(s) — nothing to remove."));
     } else {
-        console.info(format!("Removido(s) {deleted} registro(s) de auditoria anteriores a {days} dia(s)."));
+        console.info(format!("Removed {deleted} audit record(s) older than {days} day(s)."));
     }
     Ok(0)
 }

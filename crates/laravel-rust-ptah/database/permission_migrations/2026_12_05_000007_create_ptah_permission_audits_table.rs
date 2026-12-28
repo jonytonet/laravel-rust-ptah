@@ -1,7 +1,7 @@
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 
 // A mesma tabela do ptah PHP (2024_01_04_000007): log imutavel (so created_at); a poda e o ptah:audit-prune.
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     if tx.schema().has_table("ptah_permission_audits").await? {
         return Ok(());
     }

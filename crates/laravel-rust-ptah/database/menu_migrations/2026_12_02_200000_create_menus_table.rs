@@ -1,8 +1,8 @@
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 
 // A mesma tabela do ptah PHP (2024_01_03_000000_create_menus_table): um menu
 // montado la vale aqui (e as chaves `m<id>` do menu pessoal tambem). So cria se faltar.
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     if tx.schema().has_table("menus").await? {
         return Ok(());
     }

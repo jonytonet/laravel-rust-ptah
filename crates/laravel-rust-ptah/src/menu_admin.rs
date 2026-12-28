@@ -421,7 +421,7 @@ async fn save(request: &Request, mut form: Form, editing: Option<i64>) -> larave
         // Um erro do banco (SQL, valores) so em debug; fora dele a frase generica e o log
         // (MenuList::save do PHP 1.67.4).
         Err(e) => {
-            tracing::error!(error = %e, "ptah: o item do menu nao foi gravado");
+            tracing::error!(error = %e, "ptah: the menu item was not saved");
             let text = if laravel::config().app.debug { tr("crud_save_error", &[("message", &e.to_string())]) } else { t("crud_save_error_generic").to_owned() };
             vec![admin::toast(text, "danger")]
         }
@@ -489,7 +489,7 @@ pub async fn destroy(Params(id): Params<i64>, request: Request) -> laravel::Resu
                 }
                 // O erro de banco: o log e, sem debug, a frase generica (MenuList::delete 1.67.4).
                 Err(e) => {
-                    tracing::error!(error = %e, "ptah: o item do menu nao foi excluido");
+                    tracing::error!(error = %e, "ptah: the menu item was not deleted");
                     let text = if laravel::config().app.debug { tr("menu_delete_error", &[("message", &e.to_string())]) } else { t("crud_delete_error_generic").to_owned() };
                     vec![admin::toast(text, "danger")]
                 }
@@ -505,7 +505,7 @@ async fn has_menus_table() -> bool {
     crate::catalog::Catalog::default().has_table(TABLE).await.unwrap_or(false)
 }
 
-/// `ptah:menu-cache-clear`: esquece a arvore guardada da sidebar (depois de mudar `menus` por fora).
+/// `ptah:menu-cache-clear`: forgets the cached tree of the sidebar (after changing `menus` from outside).
 #[command("ptah:menu-cache-clear")]
 pub async fn cache_clear(console: &mut Console) -> laravel::Result<u8> {
     crate::menu::clear_cache().await?;
@@ -641,19 +641,19 @@ async fn keep_ids(entries: &[Entry], parent: Option<i64>, out: &mut Vec<i64>) ->
     Ok(())
 }
 
-/// `ptah:menu-sync`: o registro do app (os itens do provider e as telas com pagina) na tabela `menus`.
+/// `ptah:menu-sync`: the registry of the app (the items of the provider and the screens with a page) into the `menus` table.
 #[command("ptah:menu-sync")]
 pub async fn sync(
-    /// APAGA todas as linhas de `menus` antes (destrutivo; pergunta antes).
+    /// DELETES every row of `menus` first (destructive; asks before).
     #[arg(long)]
     fresh: bool,
-    /// Com --fresh, nao pergunta (scripts).
+    /// With --fresh, does not ask (scripts).
     #[arg(long)]
     force: bool,
-    /// Desativa (is_active = false, nunca apaga) os itens ativos que sairam do registro.
+    /// Deactivates (is_active = false, never deletes) the active items that left the registry.
     #[arg(long)]
     prune: bool,
-    /// Com --prune, so lista o que seria desativado.
+    /// With --prune, only lists what would be deactivated.
     #[arg(long)]
     dry_run: bool,
     console: &mut Console,

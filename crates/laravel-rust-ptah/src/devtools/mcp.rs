@@ -242,7 +242,7 @@ pub fn handle(message: &Value, runner: &dyn Fn(&str, &[String]) -> (String, bool
     })
 }
 
-/// O servidor MCP do ptah (stdio): as ferramentas ptah-map, ptah-screen, ptah-check, ptah-docs... para agentes.
+/// The MCP server of ptah (stdio): the tools ptah-map, ptah-screen, ptah-check, ptah-docs... for agents.
 #[command("ptah:mcp")]
 pub async fn mcp(console: &mut Console) -> laravel::Result<u8> {
     let _ = console;

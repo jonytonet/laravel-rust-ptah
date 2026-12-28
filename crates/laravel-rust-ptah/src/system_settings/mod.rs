@@ -264,7 +264,7 @@ async fn values(company: i64) -> laravel::Result<Map<String, Value>> {
     // So guarda o que veio da tabela instalada: um "vazio" de antes do `migrate` nao fica.
     if installed().await {
         if let Err(error) = cache::put(&key, &merged, 3650.days()).await {
-            tracing::debug!(%error, "ptah: cache das configuracoes indisponivel");
+            tracing::debug!(%error, "ptah: settings cache unavailable");
         }
     }
     Ok(merged)
@@ -405,12 +405,12 @@ pub async fn reset_setting(key: &str, company: i64) -> laravel::Result<()> {
 // ── O instalador (ptah:settings:install) ────────────────────────────────────
 
 /// A migration que o `ptah:settings:install` escreve no app (o stub do PHP).
-pub(crate) const MIGRATION: &str = r#"use laravel::db::AnyTransaction;
+pub(crate) const MIGRATION: &str = r#"use laravel::db::Transaction;
 
 // Os valores das configuracoes do sistema (ptah::setting, /ptah-settings), declaradas em
 // src/ptah_settings.rs. Escrita por `ptah:settings:install`. So cria se faltar (um banco do
 // ptah PHP ja a tem: o mesmo esquema).
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     if tx.schema().has_table("ptah_settings").await? {
         return Ok(());
     }

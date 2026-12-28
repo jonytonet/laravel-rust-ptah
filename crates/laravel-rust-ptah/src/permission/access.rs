@@ -168,7 +168,7 @@ async fn save<U: AuthUser>(passwords: Passwords<U>, request: Request, editing: O
     } else if editing.is_none() {
         // Sem senha: uma aleatoria longa; a pessoa define a dela pelo link.
         let mut random = [0u8; 30];
-        getrandom::fill(&mut random).expect("gerador do sistema");
+        getrandom::fill(&mut random).expect("system random generator");
         let secret: String = random.iter().map(|b| format!("{b:02x}")).collect();
         values = values.set("password", laravel::hash::make(&secret).await?.into_string());
     }

@@ -1,7 +1,7 @@
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 
 // A mesma tabela do ptah PHP (2024_01_04_000005): as quatro acoes de um role num objeto.
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     if tx.schema().has_table("ptah_role_permissions").await? {
         return Ok(());
     }

@@ -44,10 +44,10 @@ pub(crate) fn envelope(table: &str, route: &str, config: &Value) -> Value {
     json!({ "model": model, "route": route, "config": if config.is_object() { config.clone() } else { json!({}) }, "table": table })
 }
 
-/// Exporta todas as configs para uma pasta versionavel (um JSON por model/rota).
+/// Exports every config to a folder you can version (one JSON per model/route).
 #[command("ptah:config:export-all")]
 pub async fn export_all(
-    /// A pasta (padrao: database/ptah/crud-configs).
+    /// The folder (default: database/ptah/crud-configs).
     path: Option<String>,
     console: &mut Console,
 ) -> laravel::Result<u8> {
@@ -78,10 +78,10 @@ pub(crate) async fn envelope_table(payload: &Value) -> laravel::Result<String> {
     Ok(resolve_table(&model).await?.unwrap_or_else(|| table_from_model(&model)))
 }
 
-/// Reconstroi todas as configs de uma pasta do `ptah:config:export-all` (idempotente).
+/// Rebuilds every config from a `ptah:config:export-all` folder (idempotent).
 #[command("ptah:config:import-all")]
 pub async fn import_all(
-    /// A pasta (padrao: database/ptah/crud-configs).
+    /// The folder (default: database/ptah/crud-configs).
     path: Option<String>,
     console: &mut Console,
 ) -> laravel::Result<u8> {

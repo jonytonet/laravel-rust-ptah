@@ -483,27 +483,27 @@ pub(crate) fn scan_permission_keys(dir: &std::path::Path, base: &std::path::Path
     out
 }
 
-/// Testa todas as telas configuradas: abre cada uma e confere a config contra a tabela.
+/// Tests every configured screen: opens each one and checks its config against the table.
 #[command("ptah:check")]
 pub async fn check(
-    /// So as telas que casam (a tabela, a chave da tela ou o model do PHP).
+    /// Only the screens that match (the table, the key of the screen, or the PHP model).
     model: Option<String>,
-    /// Abre como este usuario (telas com permissao dao 403 sem ninguem).
+    /// Opens as this user (screens with a permission answer 403 to nobody).
     #[arg(long = "as")]
     as_user: Option<String>,
-    /// Sem efeito no Rust (o usuario do app e um so; mantido como no PHP).
+    /// No effect in Rust (the app has one user model; kept as in PHP).
     #[arg(long)]
     guard: Option<String>,
-    /// A empresa ativa (com o modulo de empresas; padrao: a padrao do usuario).
+    /// The active company (with the company module; default: the default one of the user).
     #[arg(long)]
     company: Option<i64>,
-    /// Tambem cria/edita/exclui um registro por tela, numa transacao desfeita.
+    /// Also creates/edits/deletes one record per screen, in a transaction that is rolled back.
     #[arg(long)]
     write: bool,
-    /// Permite --write em producao.
+    /// Allows --write in production.
     #[arg(long)]
     force: bool,
-    /// Saida em JSON.
+    /// JSON output.
     #[arg(long)]
     json: bool,
     console: &mut Console,

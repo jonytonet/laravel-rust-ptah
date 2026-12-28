@@ -464,36 +464,36 @@ pub(crate) fn convert_frontend(root: &Path, console: &mut Console, skip_npm: boo
     match fs::read_to_string(&html).ok().map(|h| (root_view(&h), h)) {
         Some((Some(code), _)) => {
             write(&html, &code)?;
-            console.success("resources/views/app.html: a entrada resources/js/app.ts e as paginas .vue (sem o vite_react_refresh).");
+            console.success("resources/views/app.html: the entry resources/js/app.ts and the .vue pages (without vite_react_refresh).");
         }
-        Some((None, h)) if h.contains("resources/js/app.ts\"") => console.info("resources/views/app.html ja carrega a entrada Vue."),
-        _ => console.warn("Troque no resources/views/app.html: {{ vite(\"resources/js/app.ts\", \"resources/js/pages/\" ~ page.component ~ \".vue\") }} (e tire o {{ vite_react_refresh() }})."),
+        Some((None, h)) if h.contains("resources/js/app.ts\"") => console.info("resources/views/app.html already loads the Vue entry."),
+        _ => console.warn("Change resources/views/app.html to: {{ vite(\"resources/js/app.ts\", \"resources/js/pages/\" ~ page.component ~ \".vue\") }} (and remove {{ vite_react_refresh() }})."),
     }
     let vite = root.join("vite.config.ts");
     match fs::read_to_string(&vite).ok().map(|c| (vite_config(&c), c)) {
         Some((Some(code), _)) => {
             write(&vite, &code)?;
-            console.success("vite.config.ts: @vitejs/plugin-vue, entrada app.ts, dedupe ['vue'].");
+            console.success("vite.config.ts: @vitejs/plugin-vue, entry app.ts, dedupe ['vue'].");
         }
-        Some((None, c)) if c.contains("@vitejs/plugin-vue") => console.info("vite.config.ts ja usa o plugin do Vue."),
-        _ => console.warn("No vite.config.ts: import vue from '@vitejs/plugin-vue', vue() nos plugins, input 'resources/js/app.ts' e resolve.dedupe ['vue']."),
+        Some((None, c)) if c.contains("@vitejs/plugin-vue") => console.info("vite.config.ts already uses the Vue plugin."),
+        _ => console.warn("In vite.config.ts: import vue from '@vitejs/plugin-vue', vue() in the plugins, input 'resources/js/app.ts' and resolve.dedupe ['vue']."),
     }
     let ts = root.join("tsconfig.json");
     if let Some(code) = fs::read_to_string(&ts).ok().and_then(|c| tsconfig(&c)) {
         write(&ts, &code)?;
-        console.success("tsconfig.json: os .vue no include.");
+        console.success("tsconfig.json: the .vue files in include.");
     }
     let package = fs::read_to_string(root.join("package.json")).unwrap_or_default();
     if package.contains("\"@inertiajs/vue3\"") && package.contains("\"@vitejs/plugin-vue\"") {
-        console.info("package.json ja tem o vue, o @inertiajs/vue3 e o @vitejs/plugin-vue.");
+        console.info("package.json already has vue, @inertiajs/vue3 and @vitejs/plugin-vue.");
     } else if skip_npm {
-        console.warn("Falta: npm install vue @inertiajs/vue3 @vitejs/plugin-vue");
+        console.warn("Missing: npm install vue @inertiajs/vue3 @vitejs/plugin-vue");
     } else {
         let npm = if cfg!(windows) { "npm.cmd" } else { "npm" };
         console.info("npm install vue @inertiajs/vue3 @vitejs/plugin-vue ...");
         match Command::new(npm).args(["install", "--no-audit", "--no-fund", "vue", "@inertiajs/vue3", "@vitejs/plugin-vue"]).current_dir(root).status() {
-            Ok(s) if s.success() => console.success("vue, @inertiajs/vue3 e @vitejs/plugin-vue instalados."),
-            _ => console.warn("O npm falhou: rode `npm install vue @inertiajs/vue3 @vitejs/plugin-vue` voce mesmo."),
+            Ok(s) if s.success() => console.success("vue, @inertiajs/vue3 and @vitejs/plugin-vue installed."),
+            _ => console.warn("npm failed: run `npm install vue @inertiajs/vue3 @vitejs/plugin-vue` yourself."),
         }
     }
     Ok(())

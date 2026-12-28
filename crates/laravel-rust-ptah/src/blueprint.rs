@@ -95,14 +95,14 @@ fn strings(value: Option<&Value>) -> Vec<String> {
 /// As entidades do spec, na ordem do spec.
 pub(crate) fn entities(spec: &Value) -> Result<Vec<Entity>, String> {
     let Some(raw) = spec.get("entities").and_then(Value::as_object).filter(|o| !o.is_empty()) else {
-        return Err("O spec precisa de um objeto \"entities\" nao vazio: { \"Product\": { \"fields\": \"name:string\" } }.".into());
+        return Err("The spec needs a non-empty \"entities\" object: { \"Product\": { \"fields\": \"name:string\" } }.".into());
     };
     let module = spec.get("module").map(crate::config::scalar_text).unwrap_or_default().replace('\\', "/").trim_matches('/').to_owned();
     let mut out = Vec::new();
     for (name, e) in raw {
         let pascal = |p: &str| forge::is_pascal(p);
         if name.split('/').any(|p| !pascal(p)) {
-            return Err(format!("Entidade \"{name}\": o nome tem de ser PascalCase (Product, ou Catalog/Product)."));
+            return Err(format!("Entity \"{name}\": the name must be PascalCase (Product, or Catalog/Product)."));
         }
         let empty = serde_json::Map::new();
         let e = e.as_object().unwrap_or(&empty);
@@ -112,11 +112,11 @@ pub(crate) fn entities(spec: &Value) -> Result<Vec<Entity>, String> {
             _ => String::new(),
         };
         if fields.trim().is_empty() {
-            return Err(format!("Entidade \"{name}\": \"fields\" esta vazio."));
+            return Err(format!("Entity \"{name}\": \"fields\" is empty."));
         }
         let short = name.rsplit('/').next().unwrap_or(name).to_owned();
         let key = if name.contains('/') || module.is_empty() { name.clone() } else { format!("{module}/{name}") };
-        let parsed = forge::parse_fields(&fields).map_err(|m| format!("Entidade \"{name}\": {m}"))?;
+        let parsed = forge::parse_fields(&fields).map_err(|m| format!("Entity \"{name}\": {m}"))?;
         let mut depends: Vec<String> = parsed.iter().filter(|f| f.name.ends_with("_id") && f.kind == "biginteger").map(|f| forge::related_model(&f.name)).collect();
         for d in strings(e.get("depends")) {
             if !depends.contains(&d) {
@@ -151,14 +151,14 @@ pub(crate) fn order(entities: &[Entity]) -> Result<Vec<String>, String> {
                 let mut cycle: Vec<String> = path[from..].to_vec();
                 cycle.push(name.to_owned());
                 return Err(format!(
-                    "Ciclo de chaves estrangeiras entre entidades: {} — torne uma das FKs nullable e acrescente-a com ptah:field depois que as duas existirem.",
+                    "Foreign key cycle between entities: {} — make one of the FKs nullable and add it with ptah:field once both exist.",
                     cycle.join(" → ")
                 ));
             }
             None => {}
         }
         state.push((name.to_owned(), false));
-        let entity = entities.iter().find(|e| e.short == name).expect("entidade do spec");
+        let entity = entities.iter().find(|e| e.short == name).expect("entity of the spec");
         path.push(name.to_owned());
         for dep in entity.depends.iter().filter(|d| *d != name && entities.iter().any(|e| &e.short == *d)) {
             visit(dep, path, entities, state, sorted)?;
@@ -242,18 +242,18 @@ pub(crate) fn steps(spec: &Value, migrate: bool) -> Result<Vec<Step>, String> {
     Ok(steps)
 }
 
-/// Monta um modulo a partir de um spec JSON: forge (ordem das FKs), migrate, config, menu, permissoes, seed.
+/// Builds a module from a JSON spec: forge (in the order of the FKs), migrate, config, menu, permissions, seed.
 #[command("ptah:blueprint")]
 pub async fn blueprint(
-    /// O caminho do spec JSON.
+    /// The path of the JSON spec.
     spec: String,
-    /// Mostra o plano, sem rodar nada.
+    /// Shows the plan, without running anything.
     #[arg(long)]
     dry_run: bool,
-    /// Nao roda o migrate (e por isso nao semeia).
+    /// Does not run migrate (and so does not seed).
     #[arg(long)]
     no_migrate: bool,
-    /// Permite rodar em producao.
+    /// Allows it to run in production.
     #[arg(long)]
     force: bool,
     console: &mut Console,
@@ -261,17 +261,17 @@ pub async fn blueprint(
     let root = std::env::current_dir()?;
     let path = if Path::new(&spec).is_file() { Path::new(&spec).to_path_buf() } else { root.join(&spec) };
     let Ok(text) = fs::read_to_string(&path) else {
-        console.error(format!("Spec nao encontrado: {}", path.display()));
+        console.error(format!("Spec not found: {}", path.display()));
         return Ok(1);
     };
     let parsed: Value = match serde_json::from_str(text.trim_start_matches('\u{feff}')) {
         Ok(v @ Value::Object(_)) => v,
         Ok(_) => {
-            console.error("O spec nao e um objeto JSON.");
+            console.error("The spec is not a JSON object.");
             return Ok(1);
         }
         Err(e) => {
-            console.error(format!("O spec nao e um JSON valido: {e}"));
+            console.error(format!("The spec is not valid JSON: {e}"));
             return Ok(1);
         }
     };
@@ -284,7 +284,7 @@ pub async fn blueprint(
     };
 
     if dry_run {
-        console.line(format!("Plano ({} etapas, nada rodou):", plan.len()));
+        console.line(format!("Plan ({} steps, nothing ran):", plan.len()));
         for (i, step) in plan.iter().enumerate() {
             console.line(format!("  {}. {}", i + 1, describe(step)));
         }
@@ -292,11 +292,11 @@ pub async fn blueprint(
     }
     let production = std::env::var("APP_ENV").ok().or_else(|| env_file(&root, "APP_ENV")).is_some_and(|e| e.trim() == "production");
     if production && !force {
-        console.error("ptah:blueprint grava arquivos, migra e semeia — recusado em producao. Passe --force se e isso mesmo.");
+        console.error("ptah:blueprint writes files, migrates and seeds — refused in production. Pass --force if that is what you want.");
         return Ok(1);
     }
     let Ok(exe) = std::env::current_exe() else {
-        console.error("Nao achei o binario do app para rodar as etapas.");
+        console.error("The binary of the app was not found, so the steps cannot run.");
         return Ok(1);
     };
     let tables: Vec<String> = entities(&parsed).map(|all| all.into_iter().map(|e| e.table).collect()).unwrap_or_default();
@@ -309,12 +309,12 @@ pub async fn blueprint(
                 let known = crate::screens::keys();
                 let missing: Vec<&String> = tables.iter().filter(|t| !known.contains(t)).collect();
                 if missing.is_empty() {
-                    console.line("  ✔ build (o app ja tem as telas)");
+                    console.line("  ✔ build (the app already has the screens)");
                     continue;
                 }
-                console.line("  · build  falta recompilar: as telas novas ainda nao estao no binario");
+                console.line("  · build  needs a recompile: the new screens are not in the binary yet");
                 console.line("");
-                console.line(format!("Os arquivos estao prontos. Recompile (`cargo build`) e rode o mesmo comando de novo: o que ja foi feito e pulado. Falta: {}", rest()));
+                console.line(format!("The files are ready. Recompile (`cargo build`) and run the same command again: what is done is skipped. Missing: {}", rest()));
                 return Ok(0);
             }
             Kind::Menu(module, items) => match write_menu(&root, module, items) {
@@ -326,7 +326,7 @@ pub async fn blueprint(
             },
             Kind::Run(command, args) => {
                 if command == "ptah:menu-sync" && !menus_table().await {
-                    console.line(format!("  · {}  pulado — sem a tabela `menus` (o menu vem das telas e de src/ptah_menu.rs)", step.label));
+                    console.line(format!("  · {}  skipped — no `menus` table (the menu comes from the screens and from src/ptah_menu.rs)", step.label));
                     continue;
                 }
                 // Sem espera entre os forges: o carimbo da migration de cada um e estritamente
@@ -348,15 +348,15 @@ pub async fn blueprint(
                 console.line(tail(&text, 15));
                 console.line("");
                 if i + 1 < plan.len() {
-                    console.line(format!("Nao rodou: {}", rest()));
+                    console.line(format!("Did not run: {}", rest()));
                 }
-                console.line("Corrija a causa e rode de novo: as etapas feitas sao puladas (o ptah:forge nunca sobrescreve sem --force).");
+                console.line("Fix the cause and run it again: finished steps are skipped (ptah:forge never overwrites without --force).");
                 return Ok(1);
             }
         }
     }
     console.line("");
-    console.line(format!("{} etapas feitas.", plan.len()));
+    console.line(format!("{} steps done.", plan.len()));
     Ok(0)
 }
 
@@ -373,8 +373,8 @@ fn describe(step: &Step) -> String {
             }
             parts.join(" ")
         }
-        Kind::Menu(module, items) => format!("src/ptah_menu.rs: grupo {module} com {}", items.iter().map(|(e, _)| e.as_str()).collect::<Vec<_>>().join(", ")),
-        Kind::Build => "cargo build (o que o forge gerou entra no app; depois rode o mesmo ptah:blueprint de novo)".into(),
+        Kind::Menu(module, items) => format!("src/ptah_menu.rs: group {module} with {}", items.iter().map(|(e, _)| e.as_str()).collect::<Vec<_>>().join(", ")),
+        Kind::Build => "cargo build (what forge generated enters the app; then run the same ptah:blueprint again)".into(),
     }
 }
 
@@ -420,9 +420,9 @@ fn write_menu(root: &Path, module: &str, items: &[(String, String)]) -> Result<S
         Some(at) => {
             let patched = format!("{}crate::ptah_menu::apply({anchor}){}", &app_code[..at], &app_code[at + anchor.len()..]);
             forge::write(&app, &patched).map_err(|e| e.to_string())?;
-            Ok("src/ptah_menu.rs, ligado em src/app.rs".into())
+            Ok("src/ptah_menu.rs, connected in src/app.rs".into())
         }
-        None => Ok("src/ptah_menu.rs — ligue no provider: crate::ptah_menu::apply(ptah::PtahServiceProvider::new())".into()),
+        None => Ok("src/ptah_menu.rs — connect it in the provider: crate::ptah_menu::apply(ptah::PtahServiceProvider::new())".into()),
     }
 }
 
@@ -512,7 +512,7 @@ mod tests {
     fn spec_invalido() {
         assert!(entities(&json!({})).unwrap_err().contains("\"entities\""));
         assert!(entities(&json!({ "entities": { "product": { "fields": "a:string" } } })).unwrap_err().contains("PascalCase"));
-        assert!(entities(&json!({ "entities": { "Product": { "fields": "" } } })).unwrap_err().contains("vazio"));
+        assert!(entities(&json!({ "entities": { "Product": { "fields": "" } } })).unwrap_err().contains("is empty"));
         assert!(entities(&json!({ "entities": { "Product": { "fields": "a:banana" } } })).is_err());
     }
 

@@ -1,8 +1,7 @@
 //! Uma linha qualquer como JSON: o motor do ptah le telas configuradas em
 //! tempo de execucao, entao nao ha struct tipada para cada tabela.
 
-use laravel::db::sqlx::{Column as _, Row as _, TypeInfo as _, ValueRef as _};
-use laravel::db::{AnyRow, FromRow};
+use laravel::db::{Decode, FromRow, Row};
 use laravel::numeric::Decimal;
 use laravel::time::Timestamp;
 use laravel::time::civil::{Date, DateTime, Time};
@@ -15,50 +14,41 @@ use serde_json::{Map, Value};
 pub struct JsonRow(pub Map<String, Value>);
 
 impl FromRow for JsonRow {
-    fn from_row(row: &AnyRow) -> laravel::Result<Self> {
+    fn from_row(row: &Row) -> laravel::Result<Self> {
         let mut map = Map::new();
 
-        match row {
-            #[cfg(feature = "postgres")]
-            AnyRow::Postgres(pg) => {
-                for (index, column) in pg.columns().iter().enumerate() {
-                    let raw = pg.try_get_raw(index).map_err(laravel::db::sqlx::Error::from)?;
-                    let value = if raw.is_null() {
-                        Value::Null
-                    } else {
-                        postgres_value(row, index, column.type_info().name())?
-                    };
-                    map.insert(column.name().to_owned(), value);
-                }
-            }
-            #[allow(unreachable_patterns)]
-            _ => {
-                for name in row.column_names() {
-                    let value = row.try_get::<Option<String>>(name).ok().flatten().map_or(Value::Null, Value::String);
-                    map.insert(name.to_owned(), value);
-                }
-            }
+        for (index, name) in row.column_names().into_iter().enumerate() {
+            let value = row.try_get::<Option<Cell>>(index)?.map_or(Value::Null, |cell| cell.0);
+            map.insert(name.to_owned(), value);
         }
 
         Ok(Self(map))
     }
 }
 
+/// Uma celula nao nula, pelo tipo que o banco informa.
+struct Cell(Value);
+
+impl Decode for Cell {
+    fn decode(row: &Row, index: usize) -> laravel::Result<Self> {
+        postgres_value(row, index, row.raw(index)?.type_name).map(Self)
+    }
+}
+
 /// O valor de uma coluna do PostgreSQL pelo tipo que o banco informa. Um tipo
 /// que o ptah ainda nao conhece vai como texto, ou null se nao decodificar.
-#[cfg(feature = "postgres")]
-fn postgres_value(row: &AnyRow, index: usize, kind: &str) -> laravel::Result<Value> {
+fn postgres_value(row: &Row, index: usize, kind: &str) -> laravel::Result<Value> {
     Ok(match kind {
-        "BOOL" => Value::Bool(row.try_get::<bool>(index)?),
-        "INT2" | "INT4" | "INT8" => Value::from(row.try_get::<i64>(index)?),
-        "FLOAT4" | "FLOAT8" => Value::from(row.try_get::<f64>(index)?),
+        "bool" => Value::Bool(row.try_get::<bool>(index)?),
+        "int2" | "int4" | "int8" => Value::from(row.try_get::<i64>(index)?),
+        "float4" | "float8" => Value::from(row.try_get::<f64>(index)?),
         // Dinheiro e decimal vao como texto: um f64 perderia centavos.
-        "NUMERIC" => Value::String(row.try_get::<Decimal>(index)?.to_string()),
-        "TIMESTAMPTZ" => Value::String(row.try_get::<Timestamp>(index)?.to_string()),
-        "TIMESTAMP" => Value::String(row.try_get::<DateTime>(index)?.to_string()),
-        "DATE" => Value::String(row.try_get::<Date>(index)?.to_string()),
-        "TIME" => Value::String(row.try_get::<Time>(index)?.to_string()),
-        "JSON" | "JSONB" => row.try_get::<Value>(index)?,
+        "numeric" => Value::String(row.try_get::<Decimal>(index)?.to_string()),
+        "timestamptz" => Value::String(row.try_get::<Timestamp>(index)?.to_string()),
+        "timestamp" => Value::String(row.try_get::<DateTime>(index)?.to_string()),
+        "date" => Value::String(row.try_get::<Date>(index)?.to_string()),
+        "time" => Value::String(row.try_get::<Time>(index)?.to_string()),
+        "json" | "jsonb" => row.try_get::<Value>(index)?,
         _ => row.try_get::<String>(index).map_or(Value::Null, Value::String),
     })
 }

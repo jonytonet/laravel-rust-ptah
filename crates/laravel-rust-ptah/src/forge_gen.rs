@@ -263,8 +263,8 @@ pub fn openapi(entity: &str, table: &str, title: &str, fields: &[Field], soft: b
     let required: Vec<&str> = fields.iter().filter(|f| !f.nullable && f.default.is_none()).map(|f| f.name.as_str()).collect();
     let item = format!("#/components/schemas/{entity}");
     let id_param = json!([{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer", "format": "int64" } }]);
-    let invalid = json!({ "description": "Dados invalidos", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ValidationError" } } } });
-    let not_found = json!({ "description": "Nao encontrado" });
+    let invalid = json!({ "description": "Invalid data", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ValidationError" } } } });
+    let not_found = json!({ "description": "Not found" });
     let body = |schema: &str| json!({ "required": true, "content": { "application/json": { "schema": { "$ref": format!("#/components/schemas/{schema}") } } } });
     let one = json!({ "description": "OK", "content": { "application/json": { "schema": { "$ref": item } } } });
     json!({
@@ -275,28 +275,28 @@ pub fn openapi(entity: &str, table: &str, title: &str, fields: &[Field], soft: b
         "paths": {
             format!("/{table}"): {
                 "get": {
-                    "operationId": format!("list{entity}"), "summary": format!("Lista {table} (25 por pagina)"),
+                    "operationId": format!("list{entity}"), "summary": format!("List {table} (25 per page)"),
                     "parameters": [{ "name": "page", "in": "query", "schema": { "type": "integer", "minimum": 1 } }],
-                    "responses": { "200": { "description": "Uma pagina", "content": { "application/json": { "schema": {
+                    "responses": { "200": { "description": "One page", "content": { "application/json": { "schema": {
                         "type": "object", "properties": { "data": { "type": "array", "items": { "$ref": item } } } } } } } }
                 },
                 "post": {
                     "operationId": format!("create{entity}"), "requestBody": body(&format!("{entity}Input")),
-                    "responses": { "201": { "description": "Criado", "content": { "application/json": { "schema": { "$ref": item } } } }, "422": invalid }
+                    "responses": { "201": { "description": "Created", "content": { "application/json": { "schema": { "$ref": item } } } }, "422": invalid }
                 }
             },
             format!("/{table}/{{id}}"): {
                 "parameters": id_param,
                 "get": { "operationId": format!("show{entity}"), "responses": { "200": one, "404": not_found } },
                 "put": {
-                    "operationId": format!("update{entity}"), "description": "So os campos enviados mudam.",
+                    "operationId": format!("update{entity}"), "description": "Only the fields sent change.",
                     "requestBody": body(&format!("{entity}Input")),
                     "responses": { "200": one, "404": not_found, "422": invalid }
                 },
                 "delete": {
                     "operationId": format!("delete{entity}"),
-                    "description": if soft { "Marca deleted_at (lixeira)." } else { "Exclui o registro." },
-                    "responses": { "204": { "description": "Excluido" }, "404": not_found }
+                    "description": if soft { "Sets deleted_at (trash)." } else { "Deletes the record." },
+                    "responses": { "204": { "description": "Deleted" }, "404": not_found }
                 }
             }
         },

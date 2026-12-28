@@ -141,7 +141,7 @@ pub(crate) fn audit_config(label: &str, config: &mut Value, fix: bool, facts: &F
             };
             if !code.trim().is_empty() {
                 out.push(err(format!(
-                    "hook not run [{label}] {name}: '{}' — o Rust nao executa hooks declarados na config; registre um ptah::CrudHooks em Screen::hooks",
+                    "hook not run [{label}] {name}: '{}' — Rust does not run hooks declared in the config; register a ptah::CrudHooks with Screen::hooks",
                     code.trim()
                 )));
             }
@@ -156,7 +156,7 @@ pub(crate) fn audit_config(label: &str, config: &mut Value, fix: bool, facts: &F
             let base = handler.rsplit(['\\', '/']).next().unwrap_or(handler);
             if !registered.contains(handler) && !registered.contains(base) {
                 out.push(err(format!(
-                    "bulk action without BulkActionHandler [{label}] '{}': '{handler}' não foi registrado com PtahServiceProvider::bulk_handler — a ação não é executada",
+                    "bulk action without BulkActionHandler [{label}] '{}': '{handler}' was not registered with PtahServiceProvider::bulk_handler — the action does not run",
                     ba.get("action").map(scalar_text).unwrap_or_else(|| "?".into())
                 )));
             }
@@ -176,7 +176,7 @@ pub(crate) fn audit_config(label: &str, config: &mut Value, fix: bool, facts: &F
             out.push(fixed(format!("fixed RBAC key [{label}]: 'identifier' → 'permissionIdentifier'")));
         } else {
             out.push(err(format!(
-                "legacy RBAC key [{label}]: chave RBAC gravada em 'identifier' (legado); o runtime lê 'permissionIdentifier' — esta tela NÃO é gateada. Rode --fix"
+                "legacy RBAC key [{label}]: the RBAC key is saved in 'identifier' (legacy); the runtime reads 'permissionIdentifier' — this screen is NOT gated. Run --fix"
             )));
         }
     }
@@ -196,7 +196,7 @@ pub(crate) fn audit_config(label: &str, config: &mut Value, fix: bool, facts: &F
         if map.is_empty() {
             // Nada a normalizar: o --fix gravava um mapa vazio por cima do que havia.
             out.push(err(format!(
-                "unreadable select [{label}] cols.{field}: as opcoes nao estao em nenhum formato que o ptah le (label => value) — o select renderiza vazio. Escreva-as de novo"
+                "unreadable select [{label}] cols.{field}: the options are in no format ptah reads (label => value) — the select renders empty. Write them again"
             )));
         } else if raw != Value::Object(map) {
             select_fixes.push(("cols", i, field, false));
@@ -230,18 +230,18 @@ pub(crate) fn audit_config(label: &str, config: &mut Value, fix: bool, facts: &F
                     entry.insert("colsSelectOrder".into(), Value::Array(order));
                 }
                 entry.remove("options");
-                out.push(fixed(format!("fixed select options [{label}] {section}.{field}: {n} opcao(oes) normalizada(s)")));
+                out.push(fixed(format!("fixed select options [{label}] {section}.{field}: {n} option(s) normalized")));
             }
             *changed = true;
         } else {
             for (section, _, field, fatal) in &select_fixes {
                 if *fatal {
                     out.push(err(format!(
-                        "unrenderable select [{label}] {section}.{field}: as opcoes nao estao no mapa label => value que a view le — o select renderiza vazio ou com uma opcao '0'. Rode --fix"
+                        "unrenderable select [{label}] {section}.{field}: the options are not in the label => value map the view reads — the select renders empty or with an option '0'. Run --fix"
                     )));
                 } else {
                     out.push(warn(format!(
-                        "select outside the label => value map [{label}] {section}.{field}: o Rust desenha, mas o ptah PHP nao (um export levaria o defeito). Rode --fix"
+                        "select outside the label => value map [{label}] {section}.{field}: Rust draws it, but the PHP ptah does not (an export would carry the defect). Run --fix"
                     )));
                 }
             }
@@ -263,7 +263,7 @@ pub(crate) fn audit_config(label: &str, config: &mut Value, fix: bool, facts: &F
             out.push(fixed(format!("fixed legacy styles key [{label}]: 'styles' → 'contitionStyles' ({n} rule(s) migrated)")));
         } else {
             out.push(err(format!(
-                "legacy styles key [{label}]: chave 'styles' gravada (legado); o runtime lê 'contitionStyles' — estas regras de estilo NÃO são aplicadas. Rode --fix"
+                "legacy styles key [{label}]: the key 'styles' is saved (legacy); the runtime reads 'contitionStyles' — these style rules are NOT applied. Run --fix"
             )));
         }
     }
@@ -296,7 +296,7 @@ pub(crate) fn audit_config(label: &str, config: &mut Value, fix: bool, facts: &F
             out.push(fixed(format!("fixed dead actions section [{label}]: {} action(s) moved into 'cols'", dead.len())));
         } else {
             out.push(err(format!(
-                "dead actions section [{label}]: {} ação(ões) em 'actions' (gravadas pelo ptah:config --action antigo); a tabela lê ações como colunas 'action' em 'cols' — os botões NÃO aparecem. Rode --fix",
+                "dead actions section [{label}]: {} action(s) in 'actions' (saved by an old ptah:config --action); the table reads actions as 'action' columns in 'cols' — the buttons do NOT show. Run --fix",
                 dead.len()
             )));
         }
@@ -319,7 +319,7 @@ pub(crate) fn audit_config(label: &str, config: &mut Value, fix: bool, facts: &F
             out.push(fixed(format!("fixed legacy settings [{label}]: {}", legacy_set.join(", "))));
         } else {
             out.push(warn(format!(
-                "legacy settings [{label}]: {} no topo da config — o runtime não lê (itemsPerPage → uiPreferences.perPage, exportEnabled → exportConfig.enabled; cache/paginação não existem). Rode --fix",
+                "legacy settings [{label}]: {} at the top of the config — the runtime does not read it (itemsPerPage → uiPreferences.perPage, exportEnabled → exportConfig.enabled; cache/pagination do not exist). Run --fix",
                 legacy_set.join(", ")
             )));
         }
@@ -329,7 +329,7 @@ pub(crate) fn audit_config(label: &str, config: &mut Value, fix: bool, facts: &F
     for (i, style) in list_of(config.get("contitionStyles")).iter().enumerate() {
         if style.as_object().and_then(crud_store::style_rule).is_none() {
             out.push(warn(format!(
-                "unusable row style [{label}] index {i}: regra em 'contitionStyles' não normaliza (campo/estilo vazio ou condição desconhecida) — nunca será aplicada"
+                "unusable row style [{label}] index {i}: the rule in 'contitionStyles' does not normalize (empty field/style or unknown condition) — it will never apply"
             )));
         }
     }
@@ -343,7 +343,7 @@ pub(crate) fn audit_config(label: &str, config: &mut Value, fix: bool, facts: &F
             }
             let field = col.get("colsNomeFisico").map(scalar_text).unwrap_or_else(|| i.to_string());
             out.push(warn(format!(
-                "unknown column permission key [{label}] column '{field}': '{key}' não corresponde a nenhum ptah_page_objects registrado — a coluna fica invisível para todos, exceto MASTER, até que a chave seja cadastrada"
+                "unknown column permission key [{label}] column '{field}': '{key}' matches no registered ptah_page_objects — the column is invisible to everyone but MASTER until the key is registered"
             )));
         }
     }
@@ -361,7 +361,7 @@ pub(crate) fn audit_config(label: &str, config: &mut Value, fix: bool, facts: &F
             && !(crate::php::value_is_numeric(limit) && crate::php::float_of(limit) as i64 >= 1)
         {
             out.push(warn(format!(
-                "searchdropdown: invalid colsSDLimit [{label}] column '{field}': '{}' não é um inteiro >= 1 — sdSettings() usará o resultado do cast (int)",
+                "searchdropdown: invalid colsSDLimit [{label}] column '{field}': '{}' is not an integer >= 1 — sdSettings() will use the result of the (int) cast",
                 scalar_text(limit)
             )));
         }
@@ -372,7 +372,7 @@ pub(crate) fn audit_config(label: &str, config: &mut Value, fix: bool, facts: &F
                 && !SD_BUILTINS.contains(&mask.as_str())
             {
                 out.push(warn(format!(
-                    "searchdropdown: unknown mask [{label}] column '{field}': {key}='{mask}' não é um mask nativo ({}) — o valor será exibido cru",
+                    "searchdropdown: unknown mask [{label}] column '{field}': {key}='{mask}' is not a native mask ({}) — the value will show raw",
                     SD_BUILTINS.join(", ")
                 )));
             }
@@ -391,7 +391,7 @@ pub(crate) fn audit_config(label: &str, config: &mut Value, fix: bool, facts: &F
                 out.push(fixed(format!("fixed searchdropdown legacy key [{label}] column '{field}': '{legacy}' → '{canonical}'")));
             } else {
                 out.push(warn(format!(
-                    "searchdropdown: legacy dialect key [{label}] column '{field}': '{legacy}' gravado sem a chave canônica '{canonical}' — sdSettings() já lê o legado como fallback, mas rode --fix para normalizar"
+                    "searchdropdown: legacy dialect key [{label}] column '{field}': '{legacy}' saved without the canonical key '{canonical}' — sdSettings() already reads the legacy one as a fallback, but run --fix to normalize it"
                 )));
             }
         }
@@ -400,7 +400,7 @@ pub(crate) fn audit_config(label: &str, config: &mut Value, fix: bool, facts: &F
             && !sd_filters_look_valid(filters)
         {
             out.push(warn(format!(
-                "searchdropdown: malformed colsSDFilters [{label}] column '{field}': não é um JSON válido nem um array de filtros — será ignorado em runtime"
+                "searchdropdown: malformed colsSDFilters [{label}] column '{field}': neither valid JSON nor an array of filters — it will be ignored at runtime"
             )));
         }
         // (e)
@@ -412,7 +412,7 @@ pub(crate) fn audit_config(label: &str, config: &mut Value, fix: bool, facts: &F
             for column in columns.iter().map(|s| s.trim()).filter(|s| !s.is_empty()) {
                 if !crate::catalog::is_safe(column) {
                     out.push(warn(format!(
-                        "searchdropdown: unsafe arraySearch column [{label}] column '{field}': '{column}' rejeitado por SqlIdentifier — nunca entrará na busca"
+                        "searchdropdown: unsafe arraySearch column [{label}] column '{field}': '{column}' rejected by SqlIdentifier — it will never be searched"
                     )));
                 }
             }
@@ -422,7 +422,7 @@ pub(crate) fn audit_config(label: &str, config: &mut Value, fix: bool, facts: &F
             && !matches!(mode.as_str(), Some("model" | "service"))
         {
             out.push(warn(format!(
-                "searchdropdown: invalid colsSDMode [{label}] column '{field}': '{}' não é 'model' nem 'service' — não é usado como alias de colsSDTipo (default 'model' aplicado)",
+                "searchdropdown: invalid colsSDMode [{label}] column '{field}': '{}' is neither 'model' nor 'service' — it is not used as an alias of colsSDTipo (default 'model' applied)",
                 scalar_text(mode)
             )));
         }
@@ -442,7 +442,7 @@ pub(crate) fn audit_config(label: &str, config: &mut Value, fix: bool, facts: &F
             }
             if !target.is_empty() && !source_registered(&target, sources) {
                 out.push(err(format!(
-                    "searchdropdown: service without SearchDropdownSource [{label}] column '{field}': '{target}' não foi registrada com PtahServiceProvider::lookup_source — o dropdown não retorna nada"
+                    "searchdropdown: service without SearchDropdownSource [{label}] column '{field}': '{target}' was not registered with PtahServiceProvider::lookup_source — the dropdown returns nothing"
                 )));
             }
         }
@@ -463,7 +463,7 @@ pub(crate) fn audit_config(label: &str, config: &mut Value, fix: bool, facts: &F
             out.push(fixed(format!("fixed legacy filters key [{label}]: 'filters' → 'customFilters' ({n} filter(s) migrated)")));
         } else {
             out.push(err(format!(
-                "legacy filters key [{label}]: chave 'filters' gravada (legado); o runtime lê 'customFilters' — estes filtros NÃO são aplicados. Rode --fix"
+                "legacy filters key [{label}]: the key 'filters' is saved (legacy); the runtime reads 'customFilters' — these filters are NOT applied. Run --fix"
             )));
         }
     }
@@ -571,22 +571,22 @@ async fn canonical(model: &str) -> laravel::Result<Option<String>> {
     resolve_table(model).await
 }
 
-/// Audita crud_configs atras de chaves orfas, configs invalidas e ambiguidades de rota.
+/// Audits crud_configs for orphan keys, invalid configs and ambiguous routes.
 #[command("ptah:config:doctor")]
 pub async fn doctor(
-    /// Reescreve as chaves nao canonicas e migra as formas legadas.
+    /// Rewrites the keys that are not canonical and migrates the legacy forms.
     #[arg(long)]
     fix: bool,
-    /// Audita este JSON em vez do banco (nada e gravado).
+    /// Audits this JSON file instead of the database (nothing is saved).
     #[arg(long)]
     file: Option<String>,
-    /// Audita este JSON (inline) em vez do banco (nada e gravado).
+    /// Audits this inline JSON instead of the database (nothing is saved).
     #[arg(long)]
     config: Option<String>,
-    /// A tela da config de --file/--config (vem do envelope do export quando omitido).
+    /// The screen of the config in --file/--config (taken from the export envelope when omitted).
     #[arg(long)]
     model: Option<String>,
-    /// A rota da config de --file/--config.
+    /// The route of the config in --file/--config.
     #[arg(long)]
     route: Option<String>,
     console: &mut Console,
@@ -686,7 +686,7 @@ pub async fn doctor(
         let specific: Vec<&String> = routes.iter().filter(|r| !r.is_empty()).collect();
         if routes.iter().any(String::is_empty) && !specific.is_empty() {
             console.line(format!(
-                "ℹ️  route fallback [{model}]: global config aplica-se às rotas sem config própria; {} route-specific ({}) sobrepõe(m) a global apenas na(s) sua(s) rota(s)",
+                "ℹ️  route fallback [{model}]: the global config applies to routes without a config of their own; {} route-specific ({}) override(s) the global one only on its own route(s)",
                 specific.len(),
                 specific.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", ")
             ));
@@ -696,7 +696,7 @@ pub async fn doctor(
     for (identifier, models) in &models_by_identifier {
         if models.len() > 1 {
             console.line(format!(
-                "🟡 permissionIdentifier collision '{identifier}': compartilhado pelos models {} — a resolução de permissão é global por esse identificador (crossgrant entre telas)",
+                "🟡 permissionIdentifier collision '{identifier}': shared by the models {} — permissions resolve globally by this identifier (cross-grant between screens)",
                 models.join(", ")
             ));
             warnings += 1;
@@ -715,7 +715,7 @@ pub async fn doctor(
             if pages.len() > 1 {
                 let qualified = pages.iter().map(|p| format!("{p}::{k}")).collect::<Vec<_>>().join(", ");
                 console.line(format!(
-                    "🟡 obj_key collision '{k}': compartilhado pelas páginas {} — a resolução do mapa bare é global por obj_key (crossgrant entre páginas); use a chave qualificada para desambiguar: {qualified}",
+                    "🟡 obj_key collision '{k}': shared by the pages {} — the bare map resolves globally by obj_key (cross-grant between pages); use the qualified key to disambiguate: {qualified}",
                     pages.join(", ")
                 ));
                 warnings += 1;
@@ -735,7 +735,7 @@ pub async fn doctor(
             .unwrap_or_default();
             for JsonRow(b) in bindings {
                 console.line(format!(
-                    "🔴 SECURITY ALERT — MASTER scoped by company_id user_id={} role='{}' company_id={}: MASTER é global (PermissionService::queryIsMaster() ignora company_id) — este vínculo NÃO restringe o acesso à empresa indicada, embora pareça que sim",
+                    "🔴 SECURITY ALERT — MASTER scoped by company_id user_id={} role='{}' company_id={}: MASTER is global (PermissionService::queryIsMaster() ignores company_id) — this binding does NOT restrict access to that company, although it looks like it does",
                     b.get("user_id").map(scalar_text).unwrap_or_default(),
                     b.get("name").map(scalar_text).unwrap_or_default(),
                     b.get("company_id").map(scalar_text).unwrap_or_default()
@@ -874,7 +874,7 @@ mod tests {
         assert!(!has(&f, "warning", "unique:Product"), "Product → products existe");
         assert!(has(&f, "warning", "unknown colsHelper"));
         assert!(has(&f, "error", "hook not run [x] beforeCreate"));
-        assert!(has(&f, "error", "'Outro' não foi registrado"));
+        assert!(has(&f, "error", "'Outro' was not registered"));
         assert!(!has(&f, "error", "'PedidosEmMassa'"));
         assert!(has(&f, "error", "legacy RBAC key"));
         assert!(has(&f, "warning", "select outside the label => value map [x] cols.s"));

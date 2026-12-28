@@ -13,7 +13,7 @@ const ALNUM: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz01234
 
 fn random_bytes<const N: usize>() -> laravel::Result<[u8; N]> {
     let mut bytes = [0u8; N];
-    getrandom::fill(&mut bytes).map_err(|e| laravel::Error::msg(format!("sem aleatoriedade do sistema: {e}")))?;
+    getrandom::fill(&mut bytes).map_err(|e| laravel::Error::msg(format!("no system randomness: {e}")))?;
     Ok(bytes)
 }
 

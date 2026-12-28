@@ -7,10 +7,35 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 **Versioning policy.** 0.1.x: bug fixes and parity fixes with ptah PHP. 0.2.0: new features that
 change the crate's API, a breaking change, or the move to Laravel for Rust 0.2. 0.3.0: a new provider
-API (`action_visibility`), still on Laravel for Rust 0.2. 1.0: when Laravel for
+API (`action_visibility`), still on Laravel for Rust 0.2. 0.4.0: Laravel for Rust 0.7 or newer. 1.0: when Laravel for
 Rust leaves beta.
 
 ## [Unreleased]
+
+## [0.4.0] - 2026-12-28
+
+### Breaking
+
+- **Laravel for Rust 0.7 or newer is required.** Laravel for Rust 0.3 replaced its database API, and a
+  new application starts on 0.7, where ptah 0.3 did not compile. There is no upper limit, so a new
+  release of Laravel for Rust does not wait for one of ptah. Update Laravel for Rust first, with the
+  steps in [Versioning](README.md#versioning). In the migrations of your application, `AnyTransaction`
+  is now `Transaction`. An application on Laravel for Rust 0.2 stays on ptah 0.3.
+
+### Fixed
+
+- **`ptah:install` left every new application in Portuguese.** The first install now writes
+  `PTAH_LOCALE`, in the language of `APP_LOCALE`. An application that already uses ptah is not changed.
+- **The installer and the README did not say how to create the first user.** They now show the three
+  commands.
+
+### Changed
+
+- **The commands speak English.** Their messages, their errors, `--help`, the log messages, and the
+  texts of the generated OpenAPI file were in Portuguese. The screens keep following `PTAH_LOCALE`. A
+  script that looks for the Portuguese text in the output of a command needs the new one.
+- The administrator of `ptah:seed-defaults` is named `Admin`, not `Administrador`. `PTAH_ADMIN_NAME`
+  changes it.
 
 ## [0.3.5] - 2026-12-28
 

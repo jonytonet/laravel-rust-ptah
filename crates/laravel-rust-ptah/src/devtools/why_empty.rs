@@ -187,24 +187,24 @@ pub(crate) fn to_text(report: &Value, who: &str) -> Vec<String> {
     lines
 }
 
-/// Por que uma tela nao lista nada para um usuario: as linhas depois de cada camada, o SQL final.
+/// Why a screen lists nothing for a user: the rows after each layer, and the final SQL.
 #[command("ptah:why-empty")]
 pub async fn why_empty(
-    /// A tela: a chave registrada (ou a tabela de uma tela).
+    /// The screen: the registered key (or the table of a screen).
     model: String,
-    /// O usuario (as preferencias e a empresa sao por usuario).
+    /// The user (preferences and company are per user).
     #[arg(long = "as")]
     as_user: Option<String>,
-    /// Sem efeito no Rust (mantido como no PHP).
+    /// No effect in Rust (kept as in PHP).
     #[arg(long)]
     guard: Option<String>,
-    /// Sem efeito no Rust: o motor le a config global (rota "").
+    /// No effect in Rust: the engine reads the global config (route "").
     #[arg(long)]
     route: Option<String>,
-    /// A empresa ativa (padrao: a padrao do usuario, com o modulo de empresas).
+    /// The active company (default: the default one of the user, with the company module).
     #[arg(long)]
     company: Option<i64>,
-    /// Saida em JSON.
+    /// JSON output.
     #[arg(long)]
     json: bool,
     console: &mut Console,

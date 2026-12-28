@@ -234,7 +234,7 @@ pub async fn unique_errors<'a>(
         };
         let parts: Vec<&str> = param.split(',').map(str::trim).collect();
         let Some(table) = unique_table(&mut catalog, parts[0]).await? else {
-            tracing::warn!(rule = %param, "ptah: regra unique sem tabela — nao aplicada");
+            tracing::warn!(rule = %param, "ptah: unique rule without a table — not applied");
             continue;
         };
         let column = parts.get(1).copied().filter(|c| !c.is_empty()).unwrap_or(c.field.as_str());

@@ -1,8 +1,8 @@
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 
 // A 2026_03_31_000003 do PHP: user_id e title numa tabela antiga (so o que faltar; a criacao acima
 // ja os tem).
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     let has_user = tx.schema().has_column("ptah_ai_conversations", "user_id").await?;
     let has_title = tx.schema().has_column("ptah_ai_conversations", "title").await?;
     if has_user && has_title {

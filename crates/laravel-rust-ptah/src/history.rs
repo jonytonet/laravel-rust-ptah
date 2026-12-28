@@ -290,12 +290,12 @@ pub async fn history(Params((key, id)): Params<(String, String)>, request: Reque
 // ── O instalador (ptah:history:install) ─────────────────────────────────────
 
 /// A migration que o `ptah:history:install` escreve no app (o stub `migration.record-history` do PHP).
-pub(crate) const MIGRATION: &str = r#"use laravel::db::AnyTransaction;
+pub(crate) const MIGRATION: &str = r#"use laravel::db::Transaction;
 
 // O historico de alteracoes dos registros das telas com `Screen::history()` (o
 // `RecordsHistory` do ptah PHP). Escrita por `ptah:history:install`. So cria se faltar (um
 // banco do ptah PHP ja a tem: o mesmo esquema). Migrations so para frente: sem down().
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     if tx.schema().has_table("ptah_record_history").await? {
         return Ok(());
     }

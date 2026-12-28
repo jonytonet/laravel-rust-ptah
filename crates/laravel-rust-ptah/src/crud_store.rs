@@ -141,28 +141,28 @@ impl ConfigError {
         }
         let mut context: Vec<(&str, String)> = Vec::new();
         if let Some(v) = &self.field {
-            context.push(("Campo", v.clone()));
+            context.push(("Field", v.clone()));
         }
         if let Some(v) = &self.actual {
-            context.push(("Valor atual", v.clone()));
+            context.push(("Current value", v.clone()));
         }
         if let Some(v) = &self.expected_type {
-            context.push(("Tipo esperado", v.clone()));
+            context.push(("Expected type", v.clone()));
         }
         if let Some(v) = &self.path {
-            context.push(("Path JSON", v.clone()));
+            context.push(("JSON path", v.clone()));
         }
         if let Some(v) = &self.section {
-            context.push(("Seção", v.clone()));
+            context.push(("Section", v.clone()));
         }
         if let Some(v) = &self.model {
             context.push(("Model", v.clone()));
         }
         if !self.options.is_empty() {
-            context.push(("Opções válidas", self.options.join(", ")));
+            context.push(("Valid options", self.options.join(", ")));
         }
         if let Some(v) = &self.suggestion {
-            context.push(("Sugestão", v.clone()));
+            context.push(("Suggestion", v.clone()));
         }
         if !context.is_empty() {
             lines.push(format!("╠{}╣", "═".repeat(width - 2)));

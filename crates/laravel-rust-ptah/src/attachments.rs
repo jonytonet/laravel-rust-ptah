@@ -338,12 +338,12 @@ pub async fn counts(Params(key): Params<String>, request: Request) -> laravel::R
 // ── O instalador (ptah:attachments:install) ─────────────────────────────────
 
 /// A migration que o `ptah:attachments:install` escreve no app (o stub `migration.attachments` do PHP).
-pub(crate) const MIGRATION: &str = r#"use laravel::db::AnyTransaction;
+pub(crate) const MIGRATION: &str = r#"use laravel::db::Transaction;
 
 // Os arquivos anexados aos registros das telas com `Screen::attachments()` (o
 // `HasAttachments` do ptah PHP). Escrita por `ptah:attachments:install`. So cria se faltar (um
 // banco do ptah PHP ja a tem: o mesmo esquema). Migrations so para frente: sem down().
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     if tx.schema().has_table("ptah_attachments").await? {
         return Ok(());
     }

@@ -53,10 +53,10 @@ pub(crate) fn stale(root: &Path) -> Vec<String> {
     out
 }
 
-/// Publica as skills de agente do ptah em .agents/skills e o bloco do ptah no AGENTS.md.
+/// Publishes the ptah agent skills in .agents/skills and the ptah block in AGENTS.md.
 #[command("ptah:skills")]
 pub async fn skills(
-    /// Troca tambem as skills do ptah que foram editadas no app.
+    /// Also replaces the ptah skills that were edited in the app.
     #[arg(long)]
     force: bool,
     console: &mut Console,

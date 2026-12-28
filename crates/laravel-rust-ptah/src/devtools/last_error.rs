@@ -196,16 +196,16 @@ fn from_json(e: &Value, base: Option<&Path>) -> Value {
     )
 }
 
-/// O ultimo erro do log, compacto: tipo, mensagem, SQL e onde aconteceu.
+/// The last error of the log, compact: type, message, SQL and where it happened.
 #[command("ptah:last-error")]
 pub async fn last_error_command(
-    /// O arquivo de log (padrao: o *.log mais recente de storage/logs).
+    /// The log file (default: the most recent *.log of storage/logs).
     #[arg(long)]
     file: Option<String>,
-    /// Quantas frames do app mostrar (o Rust nao grava pilha: sem efeito).
+    /// How many frames of the app to show (Rust records no stack: no effect).
     #[arg(long, default_value_t = 6)]
     frames: usize,
-    /// Saida em JSON.
+    /// JSON output.
     #[arg(long)]
     json: bool,
     console: &mut Console,

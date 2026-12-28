@@ -61,7 +61,7 @@ pub struct ModulesConfig {
     pub allow_guest: bool,
     /// `ptah.permissions.admin_name` / `admin_email` / `admin_password`: o admin do `ptah:seed-defaults`.
     /// Sem senha, uma aleatoria e mostrada uma vez (nunca uma senha fixa no codigo).
-    #[env("PTAH_ADMIN_NAME", default = "Administrador")]
+    #[env("PTAH_ADMIN_NAME", default = "Admin")]
     pub admin_name: String,
     #[env("PTAH_ADMIN_EMAIL", default = "admin@admin.com")]
     pub admin_email: String,
@@ -95,7 +95,7 @@ impl ModulesConfig {
             audit_retention_days: 90,
             multi_company: true,
             allow_guest: false,
-            admin_name: "Administrador".into(),
+            admin_name: "Admin".into(),
             admin_email: "admin@admin.com".into(),
             admin_password: None,
             structure_editor: false,

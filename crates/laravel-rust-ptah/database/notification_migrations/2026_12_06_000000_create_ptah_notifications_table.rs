@@ -1,10 +1,10 @@
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 
 // A mesma tabela do ptah PHP (2026_08_23_000000_create_ptah_notifications_table): uma linha por
 // usuario (lida/dispensada e pessoal), sem FK. `unique(user_id, dedupe_key)` simples: NULL nunca e
 // igual a NULL num indice unico, entao as notificacoes sem chave nao colidem. So cria se faltar
 // (um banco do PHP ja a tem).
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     if tx.schema().has_table("ptah_notifications").await? {
         return Ok(());
     }

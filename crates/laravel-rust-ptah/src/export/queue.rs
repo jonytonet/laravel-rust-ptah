@@ -128,7 +128,7 @@ impl GenerateCrudExport {
 
     /// Esgotou as tentativas: o painel mostra o erro.
     async fn failed(self, error: &laravel::Error) -> laravel::Result<()> {
-        tracing::error!(export = self.export_id, %error, "ptah: a exportacao em fila falhou");
+        tracing::error!(export = self.export_id, %error, "ptah: the queued export failed");
         mark_failed(self.export_id, &failure_text(error, laravel::config().app.debug)).await
     }
 }
@@ -185,7 +185,7 @@ async fn generate(id: i64) -> laravel::Result<()> {
     let settings = settings::current();
     let base = settings.export_path.trim_matches('/').to_owned();
     let mut random = [0u8; 4];
-    getrandom::fill(&mut random).expect("gerador do sistema");
+    getrandom::fill(&mut random).expect("system random generator");
     // O id e um sufixo aleatorio no nome: dois pedidos no mesmo segundo nao dividem o arquivo.
     let name = format!(
         "{}-{id}-{}-{}.{extension}",
@@ -362,11 +362,11 @@ pub async fn file(Params(id): Params<String>, request: Request) -> laravel::Resu
 
 // ── ptah:export-prune ───────────────────────────────────────────────────────
 
-/// Apaga as exportacoes em fila vencidas e as que nunca terminaram (arquivo e linha).
+/// Deletes the queued exports that expired and the ones that never finished (file and row).
 #[command("ptah:export-prune")]
 pub async fn prune(console: &mut Console) -> laravel::Result<u8> {
     if !Catalog::with("", Vec::new()).has_table(TABLE).await? {
-        console.info("A tabela ptah_exports nao existe (rode o migrate): nada a apagar.");
+        console.info("The ptah_exports table does not exist (run migrate): nothing to delete.");
         return Ok(0);
     }
     let ttl = settings::current().export_ttl_hours.max(0);
@@ -390,9 +390,9 @@ pub async fn prune(console: &mut Console) -> laravel::Result<u8> {
         }
     }
     if seen.is_empty() {
-        console.info("Nenhuma exportacao vencida para apagar.");
+        console.info("No expired export to delete.");
     } else {
-        console.info(format!("{} exportacao(oes) vencida(s) apagada(s) ({files} arquivo(s) removido(s)).", seen.len()));
+        console.info(format!("{} expired export(s) deleted ({files} file(s) removed).", seen.len()));
     }
     Ok(0)
 }
@@ -408,7 +408,7 @@ mod tests {
 
     #[test]
     fn falha_do_export_sem_sql_fora_do_debug() {
-        let db = laravel::Error::from(laravel::db::sqlx::Error::Protocol("relation \"orders\" does not exist".into()));
+        let db = laravel::Error::from(laravel::db::DatabaseError::Protocol("relation \"orders\" does not exist".into()));
         assert_eq!(failure_text(&db, false), crate::lang::t("export_error_generic"));
         assert!(failure_text(&db, true).contains("orders"));
         let other = laravel::Error::from(std::io::Error::other("sem espaco"));

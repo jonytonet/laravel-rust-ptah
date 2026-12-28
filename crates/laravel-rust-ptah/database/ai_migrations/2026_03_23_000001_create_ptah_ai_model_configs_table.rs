@@ -1,9 +1,9 @@
-use laravel::db::{self, AnyTransaction};
+use laravel::db::{self, Transaction};
 
 // A mesma tabela do ptah PHP (2026_03_23_000001_create_ptah_ai_model_configs_table): uma
 // configuracao de provedor por linha; `api_key` cifrada com o APP_KEY (o cast `encrypted`), soft
 // delete. So cria se faltar (um banco do PHP ja a tem).
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     if tx.schema().has_table("ptah_ai_model_configs").await? {
         return Ok(());
     }

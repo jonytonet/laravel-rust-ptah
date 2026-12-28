@@ -18,7 +18,7 @@ pub struct Sheet {
 }
 
 fn failed(error: rust_xlsxwriter::XlsxError) -> laravel::Error {
-    laravel::Error::msg(format!("ptah: a planilha falhou: {error}"))
+    laravel::Error::msg(format!("ptah: the spreadsheet failed: {error}"))
 }
 
 impl Sheet {

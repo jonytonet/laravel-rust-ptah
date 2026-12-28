@@ -237,13 +237,13 @@ pub(crate) async fn inspect(root: &Path) -> Vec<Value> {
     out
 }
 
-/// Depois de atualizar o ptah: o que este projeto precisa fazer (env, arquivos gerados, FK, migrations, skills).
+/// After updating ptah: what this project has to do (env, generated files, FK, migrations, skills).
 #[command("ptah:upgrade-check")]
 pub async fn upgrade_check(
-    /// Saida em JSON.
+    /// JSON output.
     #[arg(long)]
     json: bool,
-    /// Sai com 1 quando houver algo a fazer.
+    /// Exits with 1 when there is something to do.
     #[arg(long)]
     strict: bool,
     console: &mut Console,

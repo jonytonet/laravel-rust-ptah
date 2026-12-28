@@ -278,7 +278,7 @@ pub(crate) fn fit(data: &Notification) -> Notification {
     }
     if let Some(Value::String(url)) = out.get("url") {
         if url.chars().count() > URL_WIDTH {
-            tracing::warn!(length = url.chars().count(), "ptah: a URL da notificacao passa de 500 caracteres e foi descartada");
+            tracing::warn!(length = url.chars().count(), "ptah: the URL of the notification is over 500 characters and was dropped");
             out.insert("url".into(), Value::Null);
         }
     }
@@ -670,42 +670,42 @@ pub(crate) fn listener(user: Option<i64>) -> Value {
 
 // ── O comando ───────────────────────────────────────────────────────────────
 
-/// Apaga as notificacoes LIDAS mais velhas que a janela (DESTRUTIVO; `--dry-run` so conta). O
-/// ptah PHP ainda nao tem este comando (so o `purgeRead()` do servico).
+/// Deletes the READ notifications older than the window (DESTRUCTIVE; `--dry-run` only counts). The
+/// PHP ptah does not have this command yet (only the `purgeRead()` of the service).
 #[command("ptah:notification-prune")]
 pub async fn prune(
-    /// A janela em dias (padrao: PTAH_NOTIFICATIONS_RETENTION_DAYS, 30).
+    /// The window in days (default: PTAH_NOTIFICATIONS_RETENTION_DAYS, 30).
     #[arg(long)]
     days: Option<i64>,
-    /// Quantas linhas por lote.
+    /// How many rows per batch.
     #[arg(long, default_value_t = 1000)]
     chunk: i64,
-    /// So conta.
+    /// Only counts.
     #[arg(long)]
     dry_run: bool,
     console: &mut Console,
 ) -> laravel::Result<u8> {
     let settings = current();
     if !settings.enabled {
-        console.warn("O modulo de notificacoes esta desligado (PTAH_MODULE_NOTIFICATIONS=false): nada a fazer.");
+        console.warn("The notifications module is off (PTAH_MODULE_NOTIFICATIONS=false): nothing to do.");
         return Ok(0);
     }
     if !table_exists().await {
-        console.warn("A tabela ptah_notifications nao existe: rode `laravel migrate`.");
+        console.warn("The ptah_notifications table does not exist: run `laravel migrate`.");
         return Ok(0);
     }
     let days = days.unwrap_or(settings.retention_days);
     if days < 1 {
-        console.error(format!("--days deve ser >= 1 (recebido: {days}) — recusado para nao apagar todas as lidas."));
+        console.error(format!("--days must be >= 1 (got: {days}) — refused, so as not to delete every read notification."));
         return Ok(1);
     }
     let count = purge_read(Some(days), chunk, dry_run).await?;
     if dry_run {
-        console.info(format!("Previa: {count} notificacao(oes) lida(s) ha mais de {days} dia(s) seriam removidas (nada foi apagado)."));
+        console.info(format!("Preview: {count} notification(s) read more than {days} day(s) ago would be removed (nothing was deleted)."));
     } else if count == 0 {
-        console.info(format!("Nenhuma notificacao lida ha mais de {days} dia(s) — nada a remover."));
+        console.info(format!("No notification read more than {days} day(s) ago — nothing to remove."));
     } else {
-        console.info(format!("Removida(s) {count} notificacao(oes) lida(s) ha mais de {days} dia(s)."));
+        console.info(format!("Removed {count} notification(s) read more than {days} day(s) ago."));
     }
     Ok(0)
 }

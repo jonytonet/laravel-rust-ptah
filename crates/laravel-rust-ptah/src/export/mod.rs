@@ -57,7 +57,7 @@ fn body(request: &Request) -> Value {
 
 fn token() -> String {
     let mut bytes = [0u8; 16];
-    getrandom::fill(&mut bytes).expect("gerador do sistema");
+    getrandom::fill(&mut bytes).expect("system random generator");
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 

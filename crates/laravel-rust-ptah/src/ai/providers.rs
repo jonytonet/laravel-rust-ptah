@@ -202,7 +202,7 @@ pub async fn step(target: &Target, ask: &Ask<'_>, stream: bool, emitter: &Emitte
         if !response.successful() {
             return Err(ProviderError::status(response.status().as_u16(), &text));
         }
-        let value: Value = serde_json::from_str(&text).map_err(|e| ProviderError::other(format!("resposta que nao e JSON: {e}")))?;
+        let value: Value = serde_json::from_str(&text).map_err(|e| ProviderError::other(format!("the answer is not JSON: {e}")))?;
         if let Some(error) = embedded_error(&value) {
             return Err(error);
         }

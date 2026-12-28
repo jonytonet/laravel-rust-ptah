@@ -96,12 +96,12 @@ async fn bump(key: &str) {
         Ok(None) => {
             // Como o `Cache::forever(1)` + `increment` do PHP: a primeira subida vira 2.
             if let Err(error) = cache::put(key, 2_i64, 3650.days()).await {
-                tracing::warn!(%error, "ptah: nao consegui subir a geracao do cache de permissoes");
+                tracing::warn!(%error, "ptah: could not bump the generation of the permission cache");
             }
             2
         }
         Err(error) => {
-            tracing::warn!(%error, "ptah: nao consegui subir a geracao do cache de permissoes");
+            tracing::warn!(%error, "ptah: could not bump the generation of the permission cache");
             return memo_clear().await;
         }
     };
@@ -144,7 +144,7 @@ where
     let value = compute().await?;
     if settings.cache {
         if let Err(error) = cache::put(key, &value, settings.cache_ttl.max(1).seconds()).await {
-            tracing::debug!(%error, "ptah: cache de permissoes indisponivel");
+            tracing::debug!(%error, "ptah: permission cache unavailable");
         }
     }
     memo_put(key, value.clone()).await;
@@ -348,7 +348,7 @@ async fn audit(user: i64, company: Option<i64>, key: &str, action: &str, result:
     .insert()
     .await;
     if let Err(error) = written {
-        tracing::debug!(%error, "ptah: a auditoria de permissao falhou");
+        tracing::debug!(%error, "ptah: the permission audit failed");
     }
 }
 

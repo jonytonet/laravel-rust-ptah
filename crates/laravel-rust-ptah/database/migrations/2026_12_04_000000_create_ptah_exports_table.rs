@@ -1,9 +1,9 @@
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 
 // A mesma tabela do ptah PHP (2026_07_20_000000_create_ptah_exports_table): um pedido de
 // exportacao em fila por linha. `payload` leva os ids ja filtrados e ordenados, as colunas e a
 // ordem; o job so gera o arquivo a partir deles. So cria se faltar (um banco do PHP ja a tem).
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     if tx.schema().has_table("ptah_exports").await? {
         return Ok(());
     }

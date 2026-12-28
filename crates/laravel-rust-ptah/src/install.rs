@@ -16,26 +16,26 @@ use laravel::console::{Console, command};
 
 use crate::forge::{CRUD_PAGE, CRUD_PAGE_V1, CRUD_PAGE_V2, CRUD_PAGE_V3, LAYOUT_FILE, LAYOUT_FILE_V1, SCREENS_FILE, append_once, write};
 
-/// Prepara o app: provider ligado as telas e ao login do ptah, ptah_screens.rs, CSRF no layout, o layout do ptah, paginas Ptah/* (React ou Vue) e o @ptah-ui/kit.
+/// Prepares the app: the provider with the screens and the ptah login, ptah_screens.rs, CSRF in the layout, the ptah layout, the Ptah/* pages (React or Vue) and @ptah-ui/kit.
 #[command("ptah:install")]
 pub async fn install(
-    /// Nao roda o npm (instale o @ptah-ui/kit voce mesmo).
+    /// Does not run npm (install @ptah-ui/kit yourself).
     #[arg(long)]
     skip_npm: bool,
-    /// Sem o modulo de auth do ptah (login, 2FA, perfil): o app tem o seu.
+    /// Without the auth module of ptah (login, 2FA, profile): the app has its own.
     #[arg(long)]
     no_auth: bool,
-    /// Instala o @ptah-ui/kit de um checkout local em vez do npm (ex.: ../ptah-ui).
+    /// Installs @ptah-ui/kit from a local checkout instead of npm (e.g. ../ptah-ui).
     #[arg(long)]
     ui_path: Option<String>,
-    /// O frontend: `react` (o do esqueleto) ou `vue` (troca a entrada para Inertia + Vue).
+    /// The front end: `react` (the one of the skeleton) or `vue` (changes the entry to Inertia + Vue).
     #[arg(long)]
     stack: Option<String>,
     console: &mut Console,
 ) -> laravel::Result<u8> {
     let root = std::env::current_dir()?;
     if !root.join("Cargo.toml").exists() || !root.join("src").join("app.rs").exists() {
-        console.error("Rode o comando na raiz do app (onde ficam o Cargo.toml e o src/app.rs).");
+        console.error("Run the command at the root of the app (where Cargo.toml and src/app.rs are).");
         return Ok(1);
     }
     let vue = match stack.as_deref().map(str::to_ascii_lowercase).as_deref() {
@@ -43,30 +43,38 @@ pub async fn install(
         Some("vue") => true,
         Some("react") => false,
         Some(other) => {
-            console.error(format!("Stack desconhecida: `{other}`. Use react ou vue."));
+            console.error(format!("Unknown stack: `{other}`. Use react or vue."));
             return Ok(1);
         }
     };
     if vue {
-        console.info("Stack Vue: as paginas sao .vue, com o @ptah-ui/kit/vue.");
+        console.info("Vue stack: the pages are .vue, with @ptah-ui/kit/vue.");
     }
 
     // 1. As telas.
     let screens = root.join("src").join("ptah_screens.rs");
     if screens.exists() {
-        console.info("src/ptah_screens.rs ja existe.");
+        console.info("src/ptah_screens.rs already exists.");
     } else {
         write(&screens, SCREENS_FILE)?;
-        console.success("Criado: src/ptah_screens.rs");
+        console.success("Created: src/ptah_screens.rs");
+        // So na primeira vez: um app que ja usa o ptah sem a chave continua em pt_BR.
+        for name in [".env", ".env.example"] {
+            let path = root.join(name);
+            if let Some(text) = std::fs::read_to_string(&path).ok().and_then(|env| with_locale(&env)) {
+                std::fs::write(&path, text)?;
+                console.success(format!("{name}: PTAH_LOCALE, in the language of APP_LOCALE."));
+            }
+        }
     }
     append_once(&root.join("src").join("lib.rs"), "pub mod ptah_screens;\n", "mod ptah_screens;")?;
 
     // 2. O provider ligado as telas.
     match wire_provider(&root.join("src").join("app.rs"))? {
-        Wire::Done => console.success("src/app.rs: PtahServiceProvider com as telas de src/ptah_screens.rs."),
-        Wire::Already => console.info("src/app.rs ja registra as telas do ptah."),
+        Wire::Done => console.success("src/app.rs: PtahServiceProvider with the screens of src/ptah_screens.rs."),
+        Wire::Already => console.info("src/app.rs already registers the ptah screens."),
         Wire::Manual => {
-            console.warn("Nao achei onde registrar o provider no src/app.rs. Acrescente na cadeia do Application::configure():");
+            console.warn("The place to register the provider was not found in src/app.rs. Add it to the chain of Application::configure():");
             console.line("    .with_providers(|providers| { providers.add(ptah::PtahServiceProvider::new().screens(crate::ptah_screens::screens())); })");
         }
     }
@@ -75,23 +83,23 @@ pub async fn install(
     // marcadas do ptah (login, redefinir senha) no with_auth.
     let app_rs = root.join("src").join("app.rs");
     if no_auth {
-        console.info("Sem o modulo de auth (--no-auth).");
+        console.info("Without the auth module (--no-auth).");
     } else if !root.join("src").join("models").join("user.rs").exists() {
-        console.warn("Sem src/models/user.rs: o modulo de auth do ptah precisa do model User (ligue com .auth::<SeuUser>()).");
+        console.warn("No src/models/user.rs: the auth module of ptah needs the User model (turn it on with .auth::<YourUser>()).");
     } else {
         match wire_auth(&app_rs)? {
-            Wire::Done => console.success("src/app.rs: PtahServiceProvider com .auth::<crate::models::User>()."),
-            Wire::Already => console.info("src/app.rs ja liga o auth do ptah."),
+            Wire::Done => console.success("src/app.rs: PtahServiceProvider with .auth::<crate::models::User>()."),
+            Wire::Already => console.info("src/app.rs already turns on the ptah auth."),
             Wire::Manual => {
-                console.warn("Nao achei o PtahServiceProvider no src/app.rs. Ligue o auth assim:");
+                console.warn("PtahServiceProvider was not found in src/app.rs. Turn on the auth like this:");
                 console.line("    ptah::PtahServiceProvider::new().auth::<crate::models::User>()");
             }
         }
         match wire_discover(&app_rs)? {
-            Wire::Done => console.success("src/app.rs: auth.discover(\"ptah\") no with_auth (a pagina de login do ptah)."),
-            Wire::Already => console.info("src/app.rs ja descobre as paginas do ptah."),
+            Wire::Done => console.success("src/app.rs: auth.discover(\"ptah\") in with_auth (the ptah login page)."),
+            Wire::Already => console.info("src/app.rs already discovers the ptah pages."),
             Wire::Manual => {
-                console.warn("Nao achei o .with_auth(...) no src/app.rs. Acrescente nele:");
+                console.warn(".with_auth(...) was not found in src/app.rs. Add to it:");
                 console.line("    auth.discover(\"ptah\");");
             }
         }
@@ -108,26 +116,26 @@ pub async fn install(
     let layout = root.join("resources").join("views").join("app.html");
     match add_csrf_meta(&layout)? {
         Some(true) => console.success("resources/views/app.html: <meta name=\"csrf-token\">."),
-        Some(false) => console.info("resources/views/app.html ja tem o csrf-token."),
-        None => console.warn("Sem resources/views/app.html: ponha <meta name=\"csrf-token\" content=\"{{ csrf_token() }}\"> no <head> do layout."),
+        Some(false) => console.info("resources/views/app.html already has the csrf-token."),
+        None => console.warn("No resources/views/app.html: put <meta name=\"csrf-token\" content=\"{{ csrf_token() }}\"> in the <head> of the layout."),
     }
     // Os icones do menu (Boxicons, o mesmo conjunto do layout do ptah PHP).
     match add_head_line(&layout, "boxicons", BOXICONS)? {
-        Some(true) => console.success("resources/views/app.html: os icones do menu (Boxicons)."),
-        Some(false) => console.info("resources/views/app.html ja carrega os icones do menu."),
-        None => console.warn(format!("Sem resources/views/app.html: ponha {BOXICONS} no <head> do layout.")),
+        Some(true) => console.success("resources/views/app.html: the menu icons (Boxicons)."),
+        Some(false) => console.info("resources/views/app.html already loads the menu icons."),
+        None => console.warn(format!("No resources/views/app.html: put {BOXICONS} in the <head> of the layout.")),
     }
 
     // 3b. O tema salvo pintado no primeiro quadro: os atributos do <html> e o <head> do ptah.
     match add_html_attributes(&layout)? {
-        Some(true) => console.success("resources/views/app.html: <html {{ ptah_html_attributes() }}> (idioma e aparencia salva)."),
-        Some(false) => console.info("resources/views/app.html ja tem os atributos do ptah no <html>."),
-        None => console.warn("Sem <html> em resources/views/app.html: ponha {{ ptah_html_attributes() }} na tag <html>."),
+        Some(true) => console.success("resources/views/app.html: <html {{ ptah_html_attributes() }}> (language and saved appearance)."),
+        Some(false) => console.info("resources/views/app.html already has the ptah attributes in <html>."),
+        None => console.warn("No <html> in resources/views/app.html: put {{ ptah_html_attributes() }} in the <html> tag."),
     }
     match add_head_line(&layout, "ptah_head(", PTAH_HEAD)? {
-        Some(true) => console.success("resources/views/app.html: {{ ptah_head() }} (claro/escuro antes do JS, cores da marca)."),
-        Some(false) => console.info("resources/views/app.html ja tem o {{ ptah_head() }}."),
-        None => console.warn(format!("Sem resources/views/app.html: ponha {PTAH_HEAD} no fim do <head>.")),
+        Some(true) => console.success("resources/views/app.html: {{ ptah_head() }} (light/dark before the JS, brand colors)."),
+        Some(false) => console.info("resources/views/app.html already has {{ ptah_head() }}."),
+        None => console.warn(format!("No resources/views/app.html: put {PTAH_HEAD} at the end of the <head>.")),
     }
 
     // 3c. As paginas de erro (403, 404, 419, 429, 500, 503) com o tema de quem as ve.
@@ -138,9 +146,9 @@ pub async fn install(
     }
     let inertia = root.join("src").join("http").join("middleware").join("handle_inertia_requests.rs");
     match use_error_views(&inertia)? {
-        Wire::Done => console.success("src/http/middleware/handle_inertia_requests.rs: error_page() -> None (os erros usam as views de resources/views/errors)."),
-        Wire::Already => console.info("O HandleInertiaRequests ja deixa os erros com as views."),
-        Wire::Manual => console.warn("O HandleInertiaRequests tem um error_page() proprio: as views de resources/views/errors so valem com ele devolvendo None."),
+        Wire::Done => console.success("src/http/middleware/handle_inertia_requests.rs: error_page() -> None (errors use the views in resources/views/errors)."),
+        Wire::Already => console.info("HandleInertiaRequests already leaves errors to the views."),
+        Wire::Manual => console.warn("HandleInertiaRequests has an error_page() of its own: the views in resources/views/errors only apply when it returns None."),
     }
 
     // 4. O layout (sidebar, barra do topo, menu pessoal) e a pagina de toda tela dentro dele.
@@ -168,52 +176,68 @@ pub async fn install(
     // PTAH_NOTIFICATIONS_BROADCAST=true) no src/routes/channels.rs do app.
     let channels = root.join("src").join("routes").join("channels.rs");
     match wire_channels(&channels)? {
-        Wire::Done => console.success("src/routes/channels.rs: ptah::notification_channels(channel) (o tempo real do sino)."),
-        Wire::Already => console.info("src/routes/channels.rs ja registra o canal do sino."),
-        Wire::Manual => console.info("Sem src/routes/channels.rs: com PTAH_NOTIFICATIONS_BROADCAST, chame ptah::notification_channels(channel) no routing.channels(...)."),
+        Wire::Done => console.success("src/routes/channels.rs: ptah::notification_channels(channel) (the real time of the bell)."),
+        Wire::Already => console.info("src/routes/channels.rs already registers the channel of the bell."),
+        Wire::Manual => console.info("No src/routes/channels.rs: with PTAH_NOTIFICATIONS_BROADCAST, call ptah::notification_channels(channel) in routing.channels(...)."),
     }
 
     // 5. O frontend (@ptah-ui/kit).
     let package = fs::read_to_string(root.join("package.json")).unwrap_or_default();
     if package.contains(&format!("\"{OLD_UI_PACKAGE}\"")) {
-        console.warn(format!("package.json ainda tem o {OLD_UI_PACKAGE} (o nome antigo do frontend): o pacote agora e o {UI_PACKAGE}. Depois do install, `npm uninstall {OLD_UI_PACKAGE}`."));
+        console.warn(format!("package.json still has {OLD_UI_PACKAGE} (the old name of the front end): the package is now {UI_PACKAGE}. After the install, `npm uninstall {OLD_UI_PACKAGE}`."));
     }
     let stale = old_ui_imports(&root);
     if !stale.is_empty() {
-        console.warn(format!("Importam o {OLD_UI_PACKAGE} (troque por {UI_PACKAGE}, mesmos subcaminhos): {}", stale.join(", ")));
+        console.warn(format!("These import {OLD_UI_PACKAGE} (change it to {UI_PACKAGE}, same subpaths): {}", stale.join(", ")));
     }
     if package.contains("\"@ptah-ui/kit\"") {
-        console.info("package.json ja tem o @ptah-ui/kit.");
+        console.info("package.json already has @ptah-ui/kit.");
     } else if skip_npm {
-        console.warn("Falta o frontend: npm install @ptah-ui/kit");
+        console.warn("The front end is missing: npm install @ptah-ui/kit");
     } else {
         let spec = ui_path.clone().unwrap_or_else(|| "@ptah-ui/kit".to_owned());
         console.info(format!("npm install {spec} ..."));
         let npm = if cfg!(windows) { "npm.cmd" } else { "npm" };
         let status = Command::new(npm).args(["install", "--no-audit", "--no-fund", &spec]).current_dir(&root).status();
         match status {
-            Ok(s) if s.success() => console.success(format!("@ptah-ui/kit instalado ({spec}).")),
-            _ => console.warn(format!("O npm falhou: rode `npm install {spec}` voce mesmo.")),
+            Ok(s) if s.success() => console.success(format!("@ptah-ui/kit installed ({spec}).")),
+            _ => console.warn(format!("npm failed: run `npm install {spec}` yourself.")),
         }
     }
     if let Some(path) = &ui_path {
         console.line(format!(
-            "Checkout local: o Vite precisa ler fora do app. No vite.config.ts: server: {{ fs: {{ allow: ['.', '{path}'] }} }} e resolve: {{ dedupe: [{}] }}. O pacote e o build do checkout (dist/): rode `npm run build` nele antes e depois de cada mudanca.", if vue { "'vue'" } else { "'react', 'react-dom'" }
+            "Local checkout: Vite has to read outside the app. In vite.config.ts: server: {{ fs: {{ allow: ['.', '{path}'] }} }} and resolve: {{ dedupe: [{}] }}. The package is the build of the checkout (dist/): run `npm run build` in it before, and after each change.", if vue { "'vue'" } else { "'react', 'react-dom'" }
         ));
     }
 
     console.line("");
-    console.line("Pronto. Agora:");
-    console.line("  laravel migrate                                   (a tabela crud_configs)");
+    console.line("Done. Next:");
+    console.line("  laravel migrate                                   (the crud_configs table)");
     console.line("  laravel ptah:forge Product --fields=\"name:string,price:decimal(10,2)\"");
-    console.line("  laravel migrate && npm run build                  e abra /products");
+    console.line("  laravel migrate && npm run build                  then open /products");
     if no_auth {
-        console.line("As telas exigem login (middleware Authenticate): o app precisa de uma pagina de login.");
+        console.line("The screens require a login (Authenticate middleware): the app needs a login page.");
     } else {
-        console.line("Login do ptah em /login, perfil em /profile (laravel migrate cria as colunas do 2FA e user_preferences).");
+        console.line("The ptah login is in /login, the profile in /profile (laravel migrate creates the 2FA columns and user_preferences).");
+        console.line("The first user, an administrator, comes with the permissions module:");
+        console.line("  laravel ptah:module permissions");
+        console.line("  laravel migrate");
+        console.line("  laravel ptah:seed-defaults");
     }
 
     Ok(0)
+}
+
+/// O `.env` com o `PTAH_LOCALE` no idioma do `APP_LOCALE`. None: ja tem a chave.
+fn with_locale(env: &str) -> Option<String> {
+    let value = |key: &str| {
+        env.lines().filter_map(|line| line.trim().strip_prefix(key)?.strip_prefix('=')).next().map(|v| v.trim_matches(['"', '\'']).to_ascii_lowercase())
+    };
+    if env.lines().any(|line| line.trim_start_matches(['#', ' ', '\t']).starts_with("PTAH_LOCALE=")) {
+        return None;
+    }
+    let locale = if value("APP_LOCALE").is_some_and(|l| l.starts_with("pt")) { "pt_BR" } else { "en" };
+    Some(format!("{}\n\nPTAH_LOCALE={locale}\n", env.trim_end()))
 }
 
 /// Os arquivos que o `ptah:install` escreve e atualiza (caminho relativo, arquivo, conteudo desta
@@ -324,14 +348,14 @@ pub(crate) fn place(path: &Path, content: &str, older: &[&str]) -> std::io::Resu
 
 pub(crate) fn report(console: &mut Console, name: &str, placed: Placed) {
     match placed {
-        Placed::Created => console.success(format!("Criado: {name}")),
-        Placed::Upgraded => console.success(format!("Atualizado: {name} (a versao nova do ptah)")),
-        Placed::Current => console.info(format!("{name} ja existe.")),
+        Placed::Created => console.success(format!("Created: {name}")),
+        Placed::Upgraded => console.success(format!("Updated: {name} (the new version of ptah)")),
+        Placed::Current => console.info(format!("{name} already exists.")),
         Placed::Edited => {
             if name.starts_with("resources/js/pages/") && !name.ends_with("Login.tsx") {
-                console.warn(format!("{name} foi editado: ficou como esta. Para o layout do ptah: `Pagina.layout = ptahLayout` (de resources/js/ptah/layout.tsx)."));
+                console.warn(format!("{name} was edited: left as is. For the ptah layout: `Page.layout = ptahLayout` (from resources/js/ptah/layout.tsx)."));
             } else {
-                console.info(format!("{name} ja existe (editado)."));
+                console.info(format!("{name} already exists (edited)."));
             }
         }
     }
@@ -430,13 +454,13 @@ fn wire_settings(app_rs: &Path) -> std::io::Result<Wire> {
     write_back(app_rs, format!("{}.settings(crate::ptah_settings::settings()){}", &code[..end], &code[end..]))
 }
 
-/// `laravel ptah:settings:install`: a migration de `ptah_settings` no app (so se ainda nao tem
-/// uma) e o `src/ptah_settings.rs` onde as configuracoes sao declaradas, ligado ao provider.
+/// `laravel ptah:settings:install`: the `ptah_settings` migration in the app (only if it has none yet)
+/// and the `src/ptah_settings.rs` where the settings are declared, connected to the provider.
 #[command("ptah:settings:install")]
 pub async fn settings_install(console: &mut Console) -> laravel::Result<u8> {
     let root = std::env::current_dir()?;
     if !root.join("Cargo.toml").exists() || !root.join("src").join("app.rs").exists() {
-        console.error("Rode o comando na raiz do app (onde ficam o Cargo.toml e o src/app.rs).");
+        console.error("Run the command at the root of the app (where Cargo.toml and src/app.rs are).");
         return Ok(1);
     }
     let dir = root.join("database").join("migrations");
@@ -444,37 +468,37 @@ pub async fn settings_install(console: &mut Console) -> laravel::Result<u8> {
         entries.filter_map(Result::ok).map(|e| e.file_name().to_string_lossy().into_owned()).find(|n| n.ends_with("_create_ptah_settings_table.rs"))
     });
     match existing {
-        Some(name) => console.info(format!("Ja instalado: database/migrations/{name}")),
+        Some(name) => console.info(format!("Already installed: database/migrations/{name}")),
         None => {
             let name = format!("{}_create_ptah_settings_table.rs", crate::forge::next_migration_stamp(&dir));
             write(&dir.join(&name), crate::system_settings::MIGRATION)?;
-            console.success(format!("Criado: database/migrations/{name}"));
+            console.success(format!("Created: database/migrations/{name}"));
         }
     }
     let defs = root.join("src").join("ptah_settings.rs");
     if defs.exists() {
-        console.info("src/ptah_settings.rs ja existe.");
+        console.info("src/ptah_settings.rs already exists.");
     } else {
         write(&defs, crate::system_settings::DEFINITIONS_FILE)?;
-        console.success("Criado: src/ptah_settings.rs");
+        console.success("Created: src/ptah_settings.rs");
     }
     append_once(&root.join("src").join("lib.rs"), "pub mod ptah_settings;
 ", "mod ptah_settings;")?;
     match wire_settings(&root.join("src").join("app.rs"))? {
-        Wire::Done => console.success("src/app.rs: PtahServiceProvider com .settings(crate::ptah_settings::settings())."),
-        Wire::Already => console.info("src/app.rs ja liga as configuracoes de src/ptah_settings.rs."),
+        Wire::Done => console.success("src/app.rs: PtahServiceProvider with .settings(crate::ptah_settings::settings())."),
+        Wire::Already => console.info("src/app.rs already connects the settings of src/ptah_settings.rs."),
         Wire::Manual => {
-            console.warn("Nao achei o PtahServiceProvider no src/app.rs. Ligue as configuracoes assim:");
+            console.warn("PtahServiceProvider was not found in src/app.rs. Connect the settings like this:");
             console.line("    ptah::PtahServiceProvider::new().settings(crate::ptah_settings::settings())");
         }
     }
     let page = root.join("resources").join("js").join("pages").join("Ptah").join("Admin").join("Settings.tsx");
     report(console, "resources/js/pages/Ptah/Admin/Settings.tsx", place(&page, &admin_page("Settings", "PtahSettings", ""), &[])?);
     console.line("");
-    console.line("Agora:");
-    console.line("  1. laravel migrate                         (a tabela ptah_settings)");
-    console.line("  2. declare as configuracoes em src/ptah_settings.rs");
-    console.line("  3. edite em /ptah-settings; leia com ptah::setting(&request, \"chave\")");
+    console.line("Next:");
+    console.line("  1. laravel migrate                         (the ptah_settings table)");
+    console.line("  2. declare the settings in src/ptah_settings.rs");
+    console.line("  3. edit them in /ptah-settings; read them with ptah::setting(&request, \"key\")");
     Ok(0)
 }
 
@@ -484,47 +508,47 @@ pub async fn settings_install(console: &mut Console) -> laravel::Result<u8> {
 fn install_migration(console: &mut Console, suffix: &str, code: &str) -> laravel::Result<bool> {
     let root = std::env::current_dir()?;
     if !root.join("Cargo.toml").exists() || !root.join("src").join("app.rs").exists() {
-        console.error("Rode o comando na raiz do app (onde ficam o Cargo.toml e o src/app.rs).");
+        console.error("Run the command at the root of the app (where Cargo.toml and src/app.rs are).");
         return Ok(false);
     }
     let dir = root.join("database").join("migrations");
     let existing = fs::read_dir(&dir).ok().and_then(|entries| entries.filter_map(Result::ok).map(|e| e.file_name().to_string_lossy().into_owned()).find(|n| n.ends_with(suffix)));
     match existing {
-        Some(name) => console.info(format!("Ja instalado: database/migrations/{name}")),
+        Some(name) => console.info(format!("Already installed: database/migrations/{name}")),
         None => {
             let name = format!("{}{suffix}", crate::forge::next_migration_stamp(&dir));
             write(&dir.join(&name), code)?;
-            console.success(format!("Criado: database/migrations/{name}"));
+            console.success(format!("Created: database/migrations/{name}"));
         }
     }
     Ok(true)
 }
 
-/// `laravel ptah:history:install`: a migration de `ptah_record_history` no app (idempotente).
+/// `laravel ptah:history:install`: the `ptah_record_history` migration in the app (idempotent).
 #[command("ptah:history:install")]
 pub async fn history_install(console: &mut Console) -> laravel::Result<u8> {
     if !install_migration(console, "_create_ptah_record_history_table.rs", crate::history::MIGRATION)? {
         return Ok(1);
     }
     console.line("");
-    console.line("Agora:");
+    console.line("Next:");
     console.line("  1. laravel migrate");
-    console.line("  2. .history() em cada ptah::Screen cuja tabela deve guardar o historico");
-    console.line("  O formulario da tela mostra entao o botao Historico.");
+    console.line("  2. .history() on each ptah::Screen whose table keeps its history");
+    console.line("  The form of the screen then shows the History button.");
     Ok(0)
 }
 
-/// `laravel ptah:attachments:install`: a migration de `ptah_attachments` no app (idempotente).
+/// `laravel ptah:attachments:install`: the `ptah_attachments` migration in the app (idempotent).
 #[command("ptah:attachments:install")]
 pub async fn attachments_install(console: &mut Console) -> laravel::Result<u8> {
     if !install_migration(console, "_create_ptah_attachments_table.rs", crate::attachments::MIGRATION)? {
         return Ok(1);
     }
     console.line("");
-    console.line("Agora:");
+    console.line("Next:");
     console.line("  1. laravel migrate");
-    console.line("  2. .attachments() em cada ptah::Screen que recebe arquivos");
-    console.line("  Os arquivos vao para o disco PTAH_ATTACHMENTS_DISK (padrao: local, privado).");
+    console.line("  2. .attachments() on each ptah::Screen that receives files");
+    console.line("  The files go to the PTAH_ATTACHMENTS_DISK disk (default: local, private).");
     Ok(0)
 }
 
@@ -1088,6 +1112,14 @@ pub fn routes(channel: &mut Channels) {
         fs::write(root.join("resources").join("js").join("node_modules").join("x.js"), "import '@ptah/ui/core';\n").unwrap();
         assert_eq!(place(&pages.join("Mine.tsx"), CRUD_PAGE, &[CRUD_PAGE_V1]).unwrap(), Placed::Edited);
         assert_eq!(old_ui_imports(&root), vec!["resources/js/pages/Mine.tsx".to_owned()]);
+    }
+
+    #[test]
+    fn idioma_do_app() {
+        assert_eq!(with_locale("APP_NAME=x\nAPP_LOCALE=en\n").as_deref(), Some("APP_NAME=x\nAPP_LOCALE=en\n\nPTAH_LOCALE=en\n"));
+        assert!(with_locale("APP_LOCALE=\"pt_BR\"\r\n").unwrap().ends_with("PTAH_LOCALE=pt_BR\n"));
+        assert!(with_locale("APP_NAME=x").unwrap().ends_with("PTAH_LOCALE=en\n"));
+        assert_eq!(with_locale("APP_LOCALE=en\n# PTAH_LOCALE=pt_BR\n"), None);
     }
 
     #[test]

@@ -586,7 +586,7 @@ async fn sweep(owner: &str, screen: &str) {
 /// O arquivo que nao se le (PHP 1.67.3): a mensagem do leitor (caminho, detalhe interno) so em
 /// debug; fora dele, a frase generica, e o detalhe vai ao log.
 fn unreadable(message: &str, debug: bool) -> String {
-    tracing::warn!(%message, "ptah: a planilha da importacao nao foi lida");
+    tracing::warn!(%message, "ptah: the spreadsheet of the import could not be read");
     if debug { tr("import_unreadable", &[("message", message)]) } else { t("import_unreadable_generic").to_owned() }
 }
 

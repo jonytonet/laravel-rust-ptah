@@ -107,7 +107,7 @@ pub async fn forget(col: &Col, value: &str) {
     }
     if let Ok(d) = storage::disk(&disk(col)) {
         if let Err(error) = d.delete(value).await {
-            tracing::warn!(%error, path = value, "ptah: nao apagou o arquivo antigo");
+            tracing::warn!(%error, path = value, "ptah: the old file was not deleted");
         }
     }
 }

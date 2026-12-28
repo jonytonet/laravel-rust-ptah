@@ -285,7 +285,7 @@ fn arith(op: &str, a: &V, b: &V) -> Result<V, String> {
         }
         ("**", Num::I(p), Num::I(q)) if q >= 0 => u32::try_from(q).ok().and_then(|q| p.checked_pow(q)).map_or(V::Float((p as f64).powf(q as f64)), V::Int),
         ("**", p, q) => V::Float(p.f().powf(q.f())),
-        _ => return Err(format!("operador desconhecido {op}")),
+        _ => return Err(format!("unknown operator {op}")),
     })
 }
 
@@ -305,7 +305,7 @@ fn bitwise(op: &str, a: &V, b: &V) -> Result<V, String> {
         "&" => x & y,
         "<<" => x.checked_shl(u32::try_from(y).map_err(|_| "Bit shift by negative number")?).unwrap_or(0),
         ">>" => x.checked_shr(u32::try_from(y).map_err(|_| "Bit shift by negative number")?).unwrap_or(if x < 0 { -1 } else { 0 }),
-        _ => return Err(format!("operador desconhecido {op}")),
+        _ => return Err(format!("unknown operator {op}")),
     }))
 }
 
@@ -844,7 +844,7 @@ impl Env<'_> {
                     "-" => arith("*", &v, &V::Int(-1)).map(|r| if let (V::Int(0), V::Float(_)) = (&r, &v) { V::Float(-0.0) } else { r }),
                     "+" => num(&v, "+", &V::Null).map(Num::v),
                     "~" => Ok(V::Int(!int_of(num(&v, "~", &V::Null)?))),
-                    _ => Err(format!("operador desconhecido {op}")),
+                    _ => Err(format!("unknown operator {op}")),
                 }
             }
             Node::Binary(op, left, right) => self.binary(op, left, right),
@@ -1049,7 +1049,7 @@ fn transliterate(c: char) -> String {
 /// `Str::uuid()`: um UUID v4.
 fn uuid() -> String {
     let mut b = [0u8; 16];
-    getrandom::fill(&mut b).expect("gerador do sistema");
+    getrandom::fill(&mut b).expect("system random generator");
     b[6] = (b[6] & 0x0f) | 0x40;
     b[8] = (b[8] & 0x3f) | 0x80;
     let h: String = b.iter().map(|x| format!("{x:02x}")).collect();

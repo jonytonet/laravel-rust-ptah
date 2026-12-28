@@ -346,15 +346,15 @@ pub(crate) async fn find(input: &str) -> laravel::Result<Vec<StoredConfig>> {
     Ok(if models.len() == 1 { matches } else { Vec::new() })
 }
 
-/// Resume uma tela: colunas, filtros, acoes, estilos, joins, hooks, permissao.
+/// Summarizes a screen: columns, filters, actions, styles, joins, hooks, permission.
 #[command("ptah:screen")]
 pub async fn screen(
-    /// A tela: a tabela (a chave da config no Rust), a chave registrada ou o model do PHP.
+    /// The screen: the table (the config key in Rust), the registered key, or the PHP model.
     model: String,
-    /// So a config desta rota (padrao: todas as configs da tela).
+    /// Only the config of this route (default: every config of the screen).
     #[arg(long)]
     route: Option<String>,
-    /// Saida em JSON.
+    /// JSON output.
     #[arg(long)]
     json: bool,
     console: &mut Console,

@@ -82,33 +82,33 @@ pub(crate) fn studly(name: &str) -> String {
 }
 const RESERVED: [&str; 7] = ["id", "created_at", "updated_at", "deleted_at", "created_by", "updated_by", "deleted_by"];
 
-/// Gera migration, model, config da tela e o registro da tela.
+/// Generates the migration, the model, the config of the screen and its registration.
 #[command("ptah:forge")]
 pub async fn forge(
-    /// A entidade, em PascalCase (ex.: Product).
+    /// The entity, in PascalCase (e.g. Product).
     entity: String,
-    /// Os campos: "nome:tipo:modificadores,...". Com --db, nao precisa.
+    /// The fields: "name:type:modifiers,...". Not needed with --db.
     #[arg(long)]
     fields: Option<String>,
-    /// O nome da tabela (padrao: o plural da entidade em snake_case).
+    /// The name of the table (default: the plural of the entity in snake_case).
     #[arg(long)]
     table: Option<String>,
-    /// Sem lixeira (deleted_at).
+    /// Without the trash (deleted_at).
     #[arg(long)]
     no_soft_deletes: bool,
-    /// Sobrescreve arquivos e a config que ja existirem.
+    /// Overwrites the files and the config that already exist.
     #[arg(long)]
     force: bool,
-    /// Le os campos de uma tabela que ja existe (information_schema); nao gera migration.
+    /// Reads the fields of a table that already exists (information_schema); generates no migration.
     #[arg(long)]
     db: bool,
-    /// Gera a API JSON (handlers + rotas em src/routes/api.rs) e docs/openapi/<tabela>.json.
+    /// Generates the JSON API (handlers + routes in src/routes/api.rs) and docs/openapi/<table>.json.
     #[arg(long)]
     api: bool,
-    /// Gera a factory do model e um seeder (database/seeders/<tabela>.rs).
+    /// Generates the factory of the model and a seeder (database/seeders/<table>.rs).
     #[arg(long)]
     factory: bool,
-    /// A tela fica fora do menu automatico (`.hide_from_menu()`), como o --no-menu do PHP.
+    /// Keeps the screen out of the automatic menu (`.hide_from_menu()`), like --no-menu in PHP.
     #[arg(long)]
     no_menu: bool,
     console: &mut Console,
@@ -116,25 +116,25 @@ pub async fn forge(
     let root = std::env::current_dir()?;
 
     if !is_pascal(&entity) {
-        console.error(format!("Entidade invalida: `{entity}`. Use PascalCase, como Product ou OrderItem."));
+        console.error(format!("Invalid entity: `{entity}`. Use PascalCase, like Product or OrderItem."));
         return Ok(1);
     }
     let snake = to_snake(&entity);
     let table = table.unwrap_or_else(|| plural(&snake));
     if !is_ident(&table) {
-        console.error(format!("Tabela invalida: `{table}`."));
+        console.error(format!("Invalid table: `{table}`."));
         return Ok(1);
     }
     let (fields, soft) = if db {
         let (fields, soft) = db_fields(&table).await?;
         if fields.is_empty() {
-            console.error(format!("A tabela `{table}` nao existe no schema public (ou so tem as colunas do ptah)."));
+            console.error(format!("The table `{table}` does not exist in the public schema (or only has the columns of ptah)."));
             return Ok(1);
         }
         (fields, soft)
     } else {
         let Some(spec) = fields.as_deref() else {
-            console.error("Informe --fields=\"nome:tipo,...\" (ou --db para ler uma tabela que ja existe).");
+            console.error("Give --fields=\"name:type,...\" (or --db to read a table that already exists).");
             return Ok(1);
         };
         match parse_fields(spec) {
@@ -146,7 +146,7 @@ pub async fn forge(
         }
     };
     if !root.join("Cargo.toml").exists() || !root.join("src").is_dir() {
-        console.error("Rode o comando na raiz do app (onde fica o Cargo.toml).");
+        console.error("Run the command at the root of the app (where Cargo.toml is).");
         return Ok(1);
     }
 
@@ -157,8 +157,8 @@ pub async fn forge(
     let migrations = root.join("database").join("migrations");
     let existing = find_migration(&migrations, &table);
     match (&existing, force) {
-        _ if db => console.info(format!("--db: a tabela `{table}` ja existe; nenhuma migration.")),
-        (Some(path), false) => console.warn(format!("Migration ja existe: {} (mantida; --force para refazer).", rel(&root, path))),
+        _ if db => console.info(format!("--db: the table `{table}` already exists; no migration.")),
+        (Some(path), false) => console.warn(format!("Migration already exists: {} (kept; --force to redo it).", rel(&root, path))),
         _ => {
             if let Some(old) = &existing {
                 fs::remove_file(old)?;
@@ -173,7 +173,7 @@ pub async fn forge(
     // Model.
     let model_path = root.join("src").join("models").join(format!("{snake}.rs"));
     if model_path.exists() && !force {
-        console.warn(format!("Model ja existe: {} (mantido; --force para refazer).", rel(&root, &model_path)));
+        console.warn(format!("Model already exists: {} (kept; --force to redo it).", rel(&root, &model_path)));
     } else {
         write(&model_path, &model(&entity, &table, &fields, soft))?;
         written.push(model_path.clone());
@@ -184,7 +184,7 @@ pub async fn forge(
     if factory {
         let current = fs::read_to_string(&model_path).unwrap_or_default();
         if current.contains("#[factory(") {
-            console.warn(format!("O model {} ja tem uma factory (mantida).", rel(&root, &model_path)));
+            console.warn(format!("The model {} already has a factory (kept).", rel(&root, &model_path)));
         } else {
             let mut uses = String::from("use laravel::model::{Faker, IntoCreate, create, factory};\n");
             if fields.iter().any(|f| matches!(f.kind.as_str(), "date" | "datetime" | "timestamp")) {
@@ -197,11 +197,11 @@ pub async fn forge(
             if mods.contains(&plain) {
                 write(&mod_rs, &mods.replace(&plain, &format!("pub use {snake}::{{{entity}, {entity}Factory}};")))?;
             }
-            console.success(format!("Factory: {entity}::factory() em {}.", rel(&root, &model_path)));
+            console.success(format!("Factory: {entity}::factory() in {}.", rel(&root, &model_path)));
         }
         let seeder_path = root.join("database").join("seeders").join(format!("{table}.rs"));
         if seeder_path.exists() && !force {
-            console.warn(format!("Seeder ja existe: {} (mantido).", rel(&root, &seeder_path)));
+            console.warn(format!("Seeder already exists: {} (kept).", rel(&root, &seeder_path)));
         } else {
             write(&seeder_path, &crate::forge_gen::seeder(&entity, &table))?;
             written.push(seeder_path);
@@ -214,7 +214,7 @@ pub async fn forge(
         let module = format!("{snake}_api");
         let handlers = root.join("src").join("http").join("handlers").join(format!("{module}.rs"));
         if handlers.exists() && !force {
-            console.warn(format!("Handlers ja existem: {} (mantidos).", rel(&root, &handlers)));
+            console.warn(format!("Handlers already exist: {} (kept).", rel(&root, &handlers)));
         } else {
             write(&handlers, &crate::forge_gen::api_handlers(&entity, &table, &fields, soft))?;
             written.push(handlers);
@@ -225,14 +225,14 @@ pub async fn forge(
         let marker = format!("// ptah:forge --api {entity}\n");
         let head = "pub fn routes(route: &mut Router) {\n";
         if current.contains(&marker) {
-            console.warn(format!("As rotas de `{table}` ja estao em src/routes/api.rs."));
+            console.warn(format!("The routes of `{table}` are already in src/routes/api.rs."));
         } else if let Some(at) = current.find(head) {
             let at = at + head.len();
             write(&routes, &format!("{}{}{}", &current[..at], crate::forge_gen::api_routes(&entity, &table, &module), &current[at..]))?;
-            console.success(format!("Rotas /api/{table} em src/routes/api.rs."));
-            console.warn("O grupo `api` nao tem sessao: troque `Authenticate` por `Authenticate::via::<SeuGuard>()` (o RequestGuard do token do app).");
+            console.success(format!("Routes /api/{table} in src/routes/api.rs."));
+            console.warn("The `api` group has no session: change `Authenticate` to `Authenticate::via::<YourGuard>()` (the RequestGuard of the app's token).");
         } else {
-            console.warn("Nao achei `pub fn routes(route: &mut Router)` em src/routes/api.rs; acrescente as rotas:");
+            console.warn("`pub fn routes(route: &mut Router)` was not found in src/routes/api.rs; add the routes:");
             console.line(crate::forge_gen::api_routes(&entity, &table, &module));
         }
         let doc = root.join("docs").join("openapi").join(format!("{table}.json"));
@@ -274,7 +274,7 @@ pub async fn forge(
     let config = crud_config(&entity, &fields);
     let exists = db::table("crud_configs").filter(col("model").eq(table.clone()) & col("route").eq("")).exists().await?;
     if exists && !force {
-        console.warn(format!("A config da tela `{table}` ja existe (mantida; --force para refazer)."));
+        console.warn(format!("The config of the screen `{table}` already exists (kept; --force to redo it)."));
     } else {
         db::table("crud_configs").filter(col("model").eq(table.clone()) & col("route").eq("")).delete().await?;
         db::table("crud_configs")
@@ -287,19 +287,19 @@ pub async fn forge(
                     .set("updated_at", db::raw!("CURRENT_TIMESTAMP")),
             )
             .await?;
-        console.info(format!("Config da tela `{table}` gravada em crud_configs."));
+        console.info(format!("Config of the screen `{table}` saved in crud_configs."));
     }
 
     for path in &written {
-        console.success(format!("Criado: {}", rel(&root, path)));
+        console.success(format!("Created: {}", rel(&root, path)));
     }
 
     let app_rs = fs::read_to_string(root.join("src").join("app.rs")).unwrap_or_default();
     if !app_rs.contains("ptah_screens::screens()") {
-        console.warn("Falta registrar as telas no src/app.rs:");
+        console.warn("The screens still have to be registered in src/app.rs:");
         console.line("    .with_providers(|p| { p.add(ptah::PtahServiceProvider::new().screens(crate::ptah_screens::screens())); })");
     }
-    console.line(format!("Proximo: `laravel migrate` (ou `cargo run -- migrate`), recompile e abra /{table}."));
+    console.line(format!("Next: `laravel migrate` (or `cargo run -- migrate`), recompile and open /{table}."));
 
     Ok(0)
 }
@@ -352,13 +352,13 @@ pub(crate) fn parse_fields(spec: &str) -> Result<Vec<Field>, String> {
         let parts = split_top(raw, ':');
         let name = parts[0].trim().to_owned();
         if !is_ident(&name) {
-            return Err(format!("Campo invalido: `{name}` (use snake_case)."));
+            return Err(format!("Invalid field: `{name}` (use snake_case)."));
         }
         if RESERVED.contains(&name.as_str()) {
-            return Err(format!("`{name}` e preenchido pelo ptah; tire-o de --fields."));
+            return Err(format!("`{name}` is filled in by ptah; remove it from --fields."));
         }
         if fields.iter().any(|f: &Field| f.name == name) {
-            return Err(format!("Campo repetido: `{name}`."));
+            return Err(format!("Repeated field: `{name}`."));
         }
         let type_spec = parts.get(1).map(|s| s.trim()).unwrap_or("string");
         let (kind, args) = match type_spec.split_once('(') {
@@ -369,7 +369,7 @@ pub(crate) fn parse_fields(spec: &str) -> Result<Vec<Field>, String> {
         let foreign = matches!(kind.as_str(), "foreignid" | "foreign").then(|| related_table(&name));
         let kind = if foreign.is_some() { "biginteger".to_owned() } else { canonical_type(&kind).map(str::to_owned).unwrap_or(kind) };
         if !TYPES.contains(&kind.as_str()) {
-            return Err(format!("Tipo desconhecido em `{raw}`: `{kind}`. Tipos: {} (e os nomes do PHP: unsignedBigInteger, foreignId, tinyInteger...).", TYPES.join(", ")));
+            return Err(format!("Unknown type in `{raw}`: `{kind}`. Types: {} (and the PHP names: unsignedBigInteger, foreignId, tinyInteger...).", TYPES.join(", ")));
         }
         let mut field = Field {
             name,
@@ -391,7 +391,7 @@ pub(crate) fn parse_fields(spec: &str) -> Result<Vec<Field>, String> {
             "enum" => {
                 field.enum_values = args.split('|').map(str::trim).filter(|v| !v.is_empty()).map(str::to_owned).collect();
                 if field.enum_values.is_empty() {
-                    return Err(format!("`{raw}`: enum precisa dos valores, como enum(rascunho|publicado)."));
+                    return Err(format!("`{raw}`: an enum needs its values, like enum(draft|published)."));
                 }
             }
             _ => {}
@@ -407,13 +407,13 @@ pub(crate) fn parse_fields(spec: &str) -> Result<Vec<Field>, String> {
                 m if m.starts_with("label=") => field.label = Some(m[6..].trim().to_owned()),
                 m if m.starts_with("surname=") => field.label = Some(m[8..].trim().to_owned()),
                 "" => {}
-                m => return Err(format!("Modificador desconhecido em `{raw}`: `{m}`.")),
+                m => return Err(format!("Unknown modifier in `{raw}`: `{m}`.")),
             }
         }
         fields.push(field);
     }
     if fields.is_empty() {
-        return Err("Informe ao menos um campo em --fields.".into());
+        return Err("Give at least one field in --fields.".into());
     }
     Ok(fields)
 }
@@ -450,10 +450,10 @@ pub(crate) fn migration(table: &str, fields: &[Field], soft: bool) -> String {
     }
 
     format!(
-        "use laravel::db::AnyTransaction;\n\n\
+        "use laravel::db::Transaction;\n\n\
          // Gerado por `ptah:forge`. Migrations do Laravel Rust so andam para frente:\n\
          // para mudar a tabela, crie outra migration (`laravel make:migration`).\n\
-         pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {{\n    \
+         pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {{\n    \
          tx.schema()\n        .create(\"{table}\", |table| {{\n{body}        }})\n        .await\n}}\n"
     )
 }
