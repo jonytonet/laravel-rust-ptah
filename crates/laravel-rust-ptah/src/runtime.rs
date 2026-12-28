@@ -122,6 +122,8 @@ pub struct Runtime {
 
     remember: bool,
     pub messages: Vec<Value>,
+    /// Quantas linhas a listagem tem, depois que os totais as leram.
+    counted: Option<u64>,
 }
 
 impl Runtime {
@@ -279,6 +281,7 @@ impl Runtime {
             sd_filter_labels: Map::new(),
             remember: false,
             messages: Vec::new(),
+            counted: None,
             cfg,
         };
         runtime.load_preferences(&saved);
@@ -787,20 +790,29 @@ impl Runtime {
     }
 
     /// A busca global: OU entre as colunas de texto e as relacoes.
+    ///
+    /// Nenhum indice atende um OU que tambem procura em outra tabela: a busca le todas as
+    /// linhas, e ai `lower()` com `like` custa menos que `ilike`. So nesta tabela, continua o
+    /// `ilike`, que um indice `pg_trgm` atende.
     async fn search_filters(&mut self) -> laravel::Result<Vec<Filter>> {
         if self.search.is_empty() {
             return Ok(Vec::new());
         }
         let cols: Vec<Col> = self.cfg.cols.iter().filter(|c| !self.cfg.is_hidden(&c.field)).cloned().collect();
         let mut out = Vec::new();
+        let mut fold = false;
         for c in cols {
             let targets = self.search_targets(&c, false).await?;
             let textual = matches!(c.kind.as_str(), "text" | "select" | "textarea" | "email" | "tel" | "url");
             if targets.is_empty() || !(c.relation().is_some() || textual) {
                 continue;
             }
+            fold |= targets.iter().any(|(path, _)| path.is_some());
             let value = filters::masked_search_value(&c, &self.search);
             out.push(Filter::new(Target::AnyOf(targets), Value::String(value), "LIKE", Kind::Text).or(true));
+        }
+        for filter in &mut out {
+            filter.fold = fold;
         }
         Ok(out)
     }
@@ -1155,6 +1167,8 @@ impl Runtime {
 
     /// Uma pagina da listagem: cada celula com o valor cru e o HTML da tela Livewire.
     pub async fn listing(&mut self) -> laravel::Result<Value> {
+        // Antes da pagina: os totais leem todas as linhas, e as contam no caminho.
+        let totals = self.totals().await?;
         let page = match self.page_rows().await {
             Ok(found) => found,
             Err(error) => {
@@ -1222,7 +1236,6 @@ impl Runtime {
             }));
         }
 
-        let totals = self.totals().await?;
         let breaks = self.breaks(&rows, break_col.as_ref(), shown.get(break_col.as_ref().map_or("", |c| c.field.as_str())));
 
         Ok(json!({
@@ -1242,12 +1255,18 @@ impl Runtime {
         let base = self.base_query().await?;
         let query = self.ordered(base).await?;
         // Contado ja com o agrupamento (`groupBy`: um por grupo, como o paginate do PHP).
-        let total = query.count().await?;
+        let total = match self.counted {
+            Some(n) => n,
+            None => query.count().await?,
+        };
         let per_page = self.safe_per_page();
         let last_page = total.div_ceil(per_page).max(1);
         // Uma pagina depois da ultima mostra a ultima, nao uma lista vazia.
         if self.page > last_page {
             self.page = last_page;
+        }
+        if total == 0 {
+            return Ok((Vec::new(), 0, last_page));
         }
         let rows = query.for_page(self.page, per_page).get::<JsonRow>().await?;
         Ok((rows.into_iter().map(|JsonRow(r)| self.visible_row(r)).collect(), total, last_page))
@@ -1348,7 +1367,15 @@ impl Runtime {
             Map::new()
         } else {
             let base = self.base_query().await?;
+            // Uma linha da listagem so e uma linha da consulta sem agrupamento nem distinct.
+            let counts = self.group_by().is_none() && !(self.distinct && !self.joins.is_empty());
+            if counts {
+                select.push(col("*").count().alias("ptah_n"));
+            }
             let mut row = base.unordered().select(select).first::<JsonRow>().await.ok().flatten().map(|JsonRow(r)| r).unwrap_or_default();
+            if counts {
+                self.counted = row.get("ptah_n").and_then(Value::as_u64);
+            }
             std::mem::take(&mut row)
         };
         let mut out = Vec::new();

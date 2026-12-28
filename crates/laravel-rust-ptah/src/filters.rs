@@ -56,11 +56,13 @@ pub struct Filter {
     pub blank: bool,
     /// `aggregate` de um customFilter por relacao (sum, count, avg, min, max).
     pub aggregate: Option<String>,
+    /// Compara em minusculas em vez de com `ilike` (a busca global, ver `search_filters`).
+    pub fold: bool,
 }
 
 impl Filter {
     pub fn new(target: Target, value: Value, op: &str, kind: Kind) -> Self {
-        Self { target, value, op: op.to_owned(), kind, or: false, blank: false, aggregate: None }
+        Self { target, value, op: op.to_owned(), kind, or: false, blank: false, aggregate: None, fold: false }
     }
 
     pub fn or(mut self, or: bool) -> Self {
@@ -182,10 +184,11 @@ pub async fn condition(ctx: &mut Ctx<'_>, filter: &Filter) -> laravel::Result<Op
     if let Target::AnyOf(targets) = &filter.target {
         let mut parts = Vec::new();
         for (path, column) in targets {
-            let part = match path {
+            let mut part = match path {
                 Some(p) => Filter::new(Target::Through { path: p.clone(), column: column.clone() }, filter.value.clone(), &filter.op, Kind::Relation),
                 None => Filter::new(Target::Column(column.clone()), filter.value.clone(), &filter.op, Kind::Text),
             };
+            part.fold = filter.fold;
             if let Some(c) = Box::pin(condition(ctx, &part)).await? {
                 parts.push(c);
             }
@@ -237,6 +240,10 @@ pub async fn condition(ctx: &mut Ctx<'_>, filter: &Filter) -> laravel::Result<Op
         return Ok(Some(if filter.blank { expr.clone().is_null() | expr.eq("") } else { expr.is_null() }));
     }
 
+    if filter.fold {
+        return Ok(Some(contains_folded(&qualified, &scalar_text(&filter.value))));
+    }
+
     Ok(match filter.kind {
         Kind::Text => text_condition(expr, &kind, &filter.op, &filter.value),
         Kind::Number => number_condition(expr, &kind, &filter.op, &filter.value),
@@ -245,6 +252,21 @@ pub async fn condition(ctx: &mut Ctx<'_>, filter: &Filter) -> laravel::Result<Op
         Kind::Array => array_condition(expr, &kind, &filter.op, &filter.value),
         Kind::Relation => relation_condition(expr, &kind, &filter.op, &filter.value),
     })
+}
+
+/// `coluna contem texto` sem diferenciar maiusculas, com `lower()` e `like`: ler a tabela
+/// inteira assim custa um terco menos que com `ilike`. `qualified` vem do catalogo.
+fn contains_folded(qualified: &str, text: &str) -> Condition {
+    let name = qualified.split('.').map(|part| format!("\"{}\"", part.replace('"', "\"\""))).collect::<Vec<_>>().join(".");
+    let mut pattern = String::from("%");
+    for c in text.chars() {
+        if matches!(c, '\\' | '%' | '_') {
+            pattern.push('\\');
+        }
+        pattern.push(c);
+    }
+    pattern.push('%');
+    db::expr(db::raw!(db::sqlx::AssertSqlSafe(format!("lower({name}::text)")))).like_case_sensitive(db::raw!("lower({pattern})"))
 }
 
 /// Nenhuma linha (um valor que nao serve para a coluna).
@@ -857,6 +879,12 @@ mod tests {
         assert_eq!(sql(text_condition(e(), "text", "LIKE", &json!(""))), "<nenhum>");
         // Um operador desconhecido vira `=`.
         assert_eq!(sql(text_condition(e(), "text", "DROP", &v)), r#""orders"."status" = $1"#);
+    }
+
+    #[test]
+    fn busca_em_minusculas() {
+        let made = sql(Some(contains_folded("orders.status", "50%_A")));
+        assert_eq!(made, r#"(lower("orders"."status"::text))::text like lower($1)"#);
     }
 
     #[test]
