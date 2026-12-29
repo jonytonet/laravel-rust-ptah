@@ -20,7 +20,7 @@ postgres = ["laravel-rust-ptah/postgres"]
 
 [dependencies]
 laravel-rust = { version = ">=0.7", default-features = false, features = ["database"] }
-laravel-rust-ptah = { version = "0.8.1", path = "../laravel-rust-ptah", default-features = false }
+laravel-rust-ptah = { version = "0.9", path = "../laravel-rust-ptah", default-features = false }
 fs4 = { version = "1", default-features = false, features = ["sync"] }
 serde_json = "1"
 tokio = { version = "1", features = ["time"] }
