@@ -54,6 +54,8 @@ Rust leaves beta.
 
 ### Fixed
 
+- **"This week" started on Monday in Brazil.** With `PTAH_LOCALE=pt_BR` the week of the filters and of the
+  dashboard now starts on Sunday, as in ptah PHP. In English it still starts on Monday.
 - **The search of a relation offered records from the trash.** They no longer appear, in the form or in the
   filter, and an import by name does not find them.
 

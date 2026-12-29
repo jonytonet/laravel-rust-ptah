@@ -607,7 +607,20 @@ fn end_of_day() -> Time {
 
 // ── Pecas do HasCrudFilters / FilterService ─────────────────────────────────
 
-/// `getQuickDateRange`: [de, ate] do periodo, como o Carbon (semana de segunda a domingo).
+/// O primeiro dia da semana de `day`, como o Carbon: domingo em pt-BR, segunda em ingles.
+pub fn week_start(day: Date) -> Date {
+    week_start_in(crate::lang::current(), day)
+}
+
+fn week_start_in(lang: crate::lang::Lang, day: Date) -> Date {
+    let back = match lang {
+        crate::lang::Lang::PtBr => day.weekday().to_sunday_zero_offset(),
+        crate::lang::Lang::En => day.weekday().to_monday_zero_offset(),
+    };
+    day.checked_sub(laravel::time::Span::new().days(i64::from(back))).unwrap_or(day)
+}
+
+/// `getQuickDateRange`: [de, ate] do periodo, como o Carbon.
 pub fn quick_range(period: &str, today: Date) -> Option<(DateTime, DateTime)> {
     let day = |d: Date| (d.to_datetime(Time::midnight()), d.to_datetime(end_of_day()));
     let span = |a: Date, b: Date| Some((a.to_datetime(Time::midnight()), b.to_datetime(end_of_day())));
@@ -618,9 +631,8 @@ pub fn quick_range(period: &str, today: Date) -> Option<(DateTime, DateTime)> {
         "last7" => span(back(7)?, today),
         "last30" => span(back(30)?, today),
         "week" => {
-            let monday = back(i64::from(today.weekday().to_monday_zero_offset()))?;
-            let sunday = monday.checked_add(laravel::time::Span::new().days(6)).ok()?;
-            span(monday, sunday)
+            let first = week_start(today);
+            span(first, first.checked_add(laravel::time::Span::new().days(6)).ok()?)
         }
         "month" => span(today.first_of_month(), today.last_of_month()),
         "lastMonth" => {
@@ -918,8 +930,10 @@ mod tests {
         assert_eq!((f[0].op.as_str(), f[1].op.as_str()), (">=", "<"));
         assert_eq!(f[2].op, ">=");
         let today = Date::new(2026, 12, 2).unwrap();
+        let starts = |lang, day| week_start_in(lang, Date::new(2026, 12, day).unwrap()).to_string();
+        assert_eq!([starts(crate::lang::Lang::En, 2), starts(crate::lang::Lang::En, 6), starts(crate::lang::Lang::PtBr, 2), starts(crate::lang::Lang::PtBr, 6)], ["2026-11-30", "2026-11-30", "2026-11-29", "2026-12-06"]);
         let (a, b) = quick_range("week", today).unwrap();
-        assert_eq!((a.to_string(), b.to_string()), ("2026-11-30T00:00:00".into(), "2026-12-06T23:59:59".into()));
+        assert_eq!((a.to_string(), b.to_string()), ("2026-11-29T00:00:00".into(), "2026-12-05T23:59:59".into()));
         assert_eq!(quick_range("lastMonth", today).unwrap().0.date().to_string(), "2026-11-01");
         assert_eq!(quick_range("quarter", today).unwrap().0.date().to_string(), "2026-10-01");
         assert_eq!(quick_range("last7", today).unwrap().0.date().to_string(), "2026-11-25");

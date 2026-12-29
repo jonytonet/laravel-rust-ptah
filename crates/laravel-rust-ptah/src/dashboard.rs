@@ -32,6 +32,7 @@ use serde_json::{Map, Value, json};
 
 use crate::catalog::{Catalog, is_plain, is_safe};
 use crate::config::{HIDDEN, scalar_text};
+use crate::filters::week_start;
 use crate::lang::t;
 use crate::row::JsonRow;
 
@@ -338,11 +339,10 @@ async fn source(w: &Map<String, Value>, company: i64) -> Out<Source> {
 
 /// O inicio e o fim (fechado nos dois lados) de um periodo, a partir de hoje.
 fn period_bounds(period: &str, today: Date) -> Out<Option<(Date, Date)>> {
-    let monday = |d: Date| add_days(d, -i64::from(d.weekday().to_monday_zero_offset()));
     Ok(Some(match period {
         "all" => return Ok(None),
         "today" => (today, today),
-        "week" => (monday(today), add_days(monday(today), 6)),
+        "week" => (week_start(today), add_days(week_start(today), 6)),
         "month" => (today.first_of_month(), today.last_of_month()),
         "year" => (Date::new(today.year(), 1, 1).unwrap_or(today), Date::new(today.year(), 12, 31).unwrap_or(today)),
         other => return Err(Fail::Def(format!("Unknown period \"{other}\" (today, week, month, year, all)."))),
@@ -433,12 +433,11 @@ async fn stat(w: &Map<String, Value>, company: i64, today: Date) -> Out<Map<Stri
 
 /// O inicio do trend, o passo, o balde de um dia e o rotulo.
 fn trend_window(group: &str, days: i64, today: Date) -> Out<(Date, fn(Date) -> Date, fn(Date) -> Date, fn(Date) -> String)> {
-    let monday = |d: Date| add_days(d, -i64::from(d.weekday().to_monday_zero_offset()));
     match group {
         "day" => Ok((add_days(today, -(days - 1)), |d| add_days(d, 1), |d| d, |d| format!("{:02}/{:02}", d.day(), d.month()))),
         "week" => {
             let weeks = ((days as f64 / 7.0).round() as i64).max(2);
-            Ok((add_days(monday(today), -7 * (weeks - 1)), |d| add_days(d, 7), |d| add_days(d, -i64::from(d.weekday().to_monday_zero_offset())), |d| format!("{:02}/{:02}", d.day(), d.month())))
+            Ok((add_days(week_start(today), -7 * (weeks - 1)), |d| add_days(d, 7), week_start, |d| format!("{:02}/{:02}", d.day(), d.month())))
         }
         "month" => {
             let months = ((days as f64 / 30.4375).round() as i64).max(2);
@@ -778,7 +777,7 @@ mod tests {
     #[test]
     fn periodos_e_janelas() {
         let today = Date::new(2026, 12, 2).unwrap(); // quarta
-        assert_eq!(period_bounds("week", today).unwrap(), Some((Date::new(2026, 11, 30).unwrap(), Date::new(2026, 12, 6).unwrap())));
+        assert_eq!(period_bounds("week", today).unwrap(), Some((Date::new(2026, 11, 29).unwrap(), Date::new(2026, 12, 5).unwrap())));
         assert_eq!(period_bounds("month", today).unwrap(), Some((Date::new(2026, 12, 1).unwrap(), Date::new(2026, 12, 31).unwrap())));
         assert_eq!(period_bounds("all", today).unwrap(), None);
         assert!(matches!(period_bounds("decade", today), Err(Fail::Def(m)) if m == "Unknown period \"decade\" (today, week, month, year, all)."));
@@ -788,8 +787,8 @@ mod tests {
         assert_eq!(bucket(from), from);
         assert_eq!(label(from), "03/11");
         let (from, _, bucket, _) = trend_window("week", 30, today).unwrap();
-        assert_eq!(from, Date::new(2026, 11, 9).unwrap(), "4 semanas, comecando na segunda");
-        assert_eq!(bucket(today), Date::new(2026, 11, 30).unwrap());
+        assert_eq!(from, Date::new(2026, 11, 8).unwrap(), "4 semanas, comecando no domingo");
+        assert_eq!(bucket(today), Date::new(2026, 11, 29).unwrap());
         let (from, step, _, label) = trend_window("month", 365, today).unwrap();
         assert_eq!(from, Date::new(2026, 1, 1).unwrap(), "12 meses");
         assert_eq!(step(Date::new(2026, 1, 31).unwrap()), Date::new(2026, 2, 28).unwrap(), "sem transbordar");
