@@ -148,7 +148,7 @@ const ACTIONS: [(&str, Section, Arg); 24] = [
 /// Os valores dos selects do editor, como a view do Blade os lista.
 fn choices() -> Value {
     json!({
-        "fieldTypes": ["text", "number", "date", "datetime", "select", "searchdropdown", "boolean", "textarea", "richtext", "repeater"],
+        "fieldTypes": ["text", "number", "date", "datetime", "select", "searchdropdown", "manytomany", "boolean", "textarea", "richtext", "repeater"],
         "aligns": ["text-start", "text-center", "text-end"],
         "renderers": ["", "badge", "pill", "boolean", "money", "date", "datetime", "link", "image", "truncate", "number", "filesize", "duration", "code", "color", "progress", "rating", "qrcode"],
         "badgeColors": ["green", "yellow", "red", "blue", "indigo", "purple", "pink", "gray"],
@@ -701,7 +701,7 @@ impl Editor {
             "colsRenderer": "", "colsRendererBadges": [], "colsRendererCurrency": "BRL", "colsRendererCents": false,
             "colsRendererDecimals": 2, "colsRendererMaxChars": 50, "colsRendererLinkTemplate": "", "colsRendererLinkLabel": "",
             "colsRendererLinkNewTab": false, "colsRendererBoolTrue": crate::lang::t("bool_yes"), "colsRendererBoolFalse": crate::lang::t("bool_no"), "colsRendererImageWidth": 40,
-            "colsMask": "", "colsMaskTransform": "", "colsRelacaoNested": "", "colsRelacaoLink": "", "colsRepeater": "", "colsValidations": [],
+            "colsMask": "", "colsMaskTransform": "", "colsRelacaoNested": "", "colsRelacaoLink": "", "colsRepeater": "", "colsPivotTable": "", "colsPivotForeign": "", "colsPivotRelated": "", "colsValidations": [],
             "colsSDTipo": "model", "colsSDInitWithData": true,
             "colsCellStyle": "", "colsCellClass": "", "colsCellIcon": "", "colsMinWidth": "",
         });
@@ -1142,7 +1142,7 @@ impl Editor {
                 if matches!(f.get("colsPermission"), Some(Value::String(p)) if p.trim().is_empty()) {
                     f.remove("colsPermission");
                 }
-                if s(&f, "colsTipo") == "searchdropdown" {
+                if matches!(s(&f, "colsTipo").as_str(), "searchdropdown" | "manytomany") {
                     f = normalize_sd(f);
                 }
                 Value::Object(f)

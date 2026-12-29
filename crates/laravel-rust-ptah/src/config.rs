@@ -61,7 +61,7 @@ impl Col {
     /// e `colsEditableForm`) e as `colsReadonly`, mesmo com `colsGravar: false` — mostradas, nunca
     /// gravadas (`saved`).
     pub fn in_form(&self) -> bool {
-        self.real && !AUTOMATIC.contains(&self.field.as_str()) && (is_true(self.get("colsReadonly")) || (self.writable && self.editable))
+        (self.real || crate::links::is(self)) && !AUTOMATIC.contains(&self.field.as_str()) && (is_true(self.get("colsReadonly")) || (self.writable && self.editable))
     }
 
     /// O formulario grava este campo (`getFormCols` do PHP).
@@ -102,7 +102,7 @@ impl Col {
 
     /// `colsFilterMultiple` num select ou searchdropdown (1.63.0).
     pub fn multiple(&self) -> bool {
-        matches!(self.kind.as_str(), "select" | "searchdropdown") && self.flag("colsFilterMultiple")
+        matches!(self.kind.as_str(), "select" | "searchdropdown" | "manytomany") && self.flag("colsFilterMultiple")
     }
 
     /// `colsSearchable: false` tira a coluna da busca global.
@@ -277,12 +277,17 @@ pub fn build(screen: &Screen, columns: &[(String, String, String)], stored: Valu
                 if field.is_empty() {
                     continue;
                 }
-                let found = real(&field);
+                // Os vinculos sao linhas de outra tabela, mesmo que esta tenha uma coluna com o nome.
+                let links = text(c, "colsTipo") == "manytomany";
+                if links && crate::links::missing(c).is_some() {
+                    continue;
+                }
+                let found = real(&field).filter(|_| !links);
                 let derived = !text(c, "colsRelacaoNested").is_empty()
                     || (!text(c, "colsRelacao").is_empty() && !text(c, "colsRelacaoExibe").is_empty())
                     || !text(c, "colsSource").is_empty()
                     || aliases.contains(&field);
-                if found.is_none() && !derived {
+                if found.is_none() && !derived && !links {
                     continue;
                 }
                 let (data_type, nullable) = found.map_or((String::new(), true), |(_, t, n)| (t.clone(), n == "YES"));
@@ -296,10 +301,10 @@ pub fn build(screen: &Screen, columns: &[(String, String, String)], stored: Valu
                     align: alignment(c.get("colsAlign")),
                     // Ordenavel como o PHP (sortableColumns): sem ponto no nome e sem metodo
                     // customizado. `colsOrderBy: false` (o legado booleano) desliga.
-                    sortable: listed && !field.contains('.') && text(c, "colsMetodoCustom").is_empty() && !is_false(order_by),
+                    sortable: listed && !links && !field.contains('.') && text(c, "colsMetodoCustom").is_empty() && !is_false(order_by),
                     data_type,
                     nullable,
-                    writable: found.is_some() && !is_false(c.get("colsGravar")),
+                    writable: (links || found.is_some()) && !is_false(c.get("colsGravar")),
                     editable: !is_false(c.get("colsEditableForm")) && !is_true(c.get("colsReadonly")),
                     required: is_true(c.get("colsRequired")),
                     help: non_empty(text(c, "colsHelpText")),

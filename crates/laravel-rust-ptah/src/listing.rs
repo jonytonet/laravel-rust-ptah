@@ -187,7 +187,7 @@ fn definitions(crud: &Runtime) -> Vec<Value> {
         let kind = match c.kind.as_str() {
             "date" => "date",
             "select" if opts.is_some() => "select",
-            "searchdropdown" => "searchdropdown",
+            "searchdropdown" | "manytomany" => "searchdropdown",
             "number" => "number",
             _ => "text",
         };

@@ -196,8 +196,8 @@ impl Runtime {
         let html = render::cell(c, display, row);
         let target = c.text("colsRelacaoLink");
         match self.relation_pages.iter().find(|(t, _)| *t == target) {
-            Some((_, page)) => render::relation_link(html, page, raw),
-            None => html,
+            Some((_, page)) if !crate::links::is(c) => render::relation_link(html, page, raw),
+            _ => html,
         }
     }
 
@@ -872,16 +872,36 @@ impl Runtime {
         };
         let url = {
             let cfg = &self.cfg;
-            filters::url_filters(&self.url_filters, |f| cfg.find(f).cloned())
+            let links = |f: &String| cfg.find(f).is_some_and(crate::links::is);
+            let captured = self.url_filters.iter().filter(|(f, _)| !links(f)).map(|(f, v)| (f.clone(), v.clone())).collect();
+            filters::url_filters(&captured, |f| cfg.find(f).cloned())
         };
         let quick = self.quick_date_condition().await?;
+        let links = self.link_conditions().await?;
 
         let mut ctx = Ctx { table: &self.cfg.table, catalog: &mut self.catalog, relations: self.cfg.raw.get("relations"), joined: &self.joined };
         let mut out = Vec::new();
         for group in [&search, &active, &cents, &ranges, &custom, &url] {
             out.extend(filters::conditions(&mut ctx, group).await?);
         }
+        out.extend(links);
         out.extend(quick);
+        Ok(out)
+    }
+
+    /// Os filtros sobre os vinculos (`colsTipo: manytomany`).
+    async fn link_conditions(&mut self) -> laravel::Result<Vec<Condition>> {
+        let mut out = Vec::new();
+        let cols: Vec<Col> = self.cfg.cols.iter().filter(|c| crate::links::is(c) && self.field_is_filterable(&c.field)).cloned().collect();
+        for c in &cols {
+            let link = self.url_filters.get(&c.field);
+            let op = link.and_then(|l| l.get("op")).or_else(|| self.operators.get(&c.field)).map(scalar_text).unwrap_or_default();
+            let value = match link {
+                Some(link) => link.get("val"),
+                None => self.filters.get(&c.field),
+            };
+            out.extend(crate::links::condition(&mut self.catalog, &self.cfg.table, c, &op, value.unwrap_or(&Value::Null)).await?);
+        }
         Ok(out)
     }
 
@@ -959,7 +979,7 @@ impl Runtime {
             if !self.field_is_filterable(&field) || self.url_filters.contains_key(&field) || custom.contains(&field) {
                 continue;
             }
-            let Some(c) = self.cfg.find(&field).cloned() else { continue };
+            let Some(c) = self.cfg.find(&field).filter(|c| !crate::links::is(c)).cloned() else { continue };
             let mut value = self.filters.get(&field).cloned().unwrap_or(Value::Null);
             let mut op = self.operators.get(&field).and_then(Value::as_str).map(str::to_owned).filter(|o| !o.trim().is_empty());
 
@@ -1121,7 +1141,7 @@ impl Runtime {
                 let op = row.get("operator").map_or_else(|| "=".to_owned(), scalar_text);
                 let value = row.get("value").cloned().unwrap_or(Value::Null);
                 let or = row.get("logic").map(scalar_text).as_deref() == Some("OR");
-                if field.is_empty() || filters::empty_value(&value) || !self.field_is_filterable(&field) {
+                if field.is_empty() || filters::empty_value(&value) || !self.field_is_filterable(&field) || self.cfg.find(&field).is_some_and(crate::links::is) {
                     continue;
                 }
                 if let Some(c) = self.cfg.find(&field).filter(|c| c.cents()) {
@@ -1344,7 +1364,7 @@ impl Runtime {
                 let display = shown.get(&c.field).and_then(|v| v[i].clone()).unwrap_or_else(|| raw.clone());
                 let raw_key = raw.clone();
                 // Uma senha nunca vai ao navegador: nem o hash no `value` (o `html` ja e ••••••).
-                let value = if crate::repeater::is(c) { Value::String(crate::repeater::text(c, &raw)) } else if c.kind == "password" || matches!(raw, Value::Array(_) | Value::Object(_)) { Value::Null } else { raw };
+                let value = if crate::links::is(c) { Value::String(crate::links::text(&display)) } else if crate::repeater::is(c) { Value::String(crate::repeater::text(c, &raw)) } else if c.kind == "password" || matches!(raw, Value::Array(_) | Value::Object(_)) { Value::Null } else { raw };
                 let value = match &value {
                     Value::String(text) if c.kind == "richtext" => Value::String(crate::rich_text::text(text)),
                     Value::String(text) if grouped && matches!(c.data_type.as_str(), "smallint" | "integer" | "bigint") => {
@@ -1423,6 +1443,10 @@ impl Runtime {
         }
         let table = self.cfg.table.clone();
         for c in cols {
+            if crate::links::is(c) {
+                out.insert(c.field.clone(), crate::links::read(&mut self.catalog, c, rows).await?.into_iter().map(Some).collect());
+                continue;
+            }
             let nested = c.text("colsRelacaoNested");
             let (path, column) = if !nested.is_empty() {
                 match nested.rsplit_once('.') {
@@ -2167,7 +2191,10 @@ impl Runtime {
         let shown = self.relation_values(cols, &rows).await?;
         for (field, values) in shown {
             for (row, value) in rows.iter_mut().zip(values) {
-                if let Some(value) = value {
+                if let Some(value) = value.as_ref().filter(|v| v.is_array()) {
+                    // Os vinculos: o texto deles e da propria coluna.
+                    row.insert(field.clone(), value.clone());
+                } else if let Some(value) = value {
                     row.insert(format!("{EXPORT_SHOWN}{field}"), value);
                 }
             }
@@ -2460,15 +2487,22 @@ pub fn break_totals(config: &[(String, String)]) -> Vec<(String, Aggregate)> {
 }
 
 /// `sdCompanyScope`: o searchdropdown so oferece linhas da empresa ativa (ou sem empresa: um
-/// catalogo comum), quando a tabela dele tem a coluna `companyField` da tela.
+/// catalogo comum), quando a tabela dele tem a coluna `companyField` da tela. O que esta na lixeira
+/// tambem nao e uma opcao.
 pub(crate) async fn sd_company_scope(catalog: &mut Catalog, cfg: &ScreenConfig, company: Option<i64>, table: &str) -> laravel::Result<Option<Condition>> {
-    let Some(company) = company else { return Ok(None) };
+    let deleted = format!("{table}.deleted_at");
+    let alive = catalog.has_column(table, "deleted_at").await?.then(|| col(deleted).is_null());
+    let Some(company) = company else { return Ok(alive) };
     let field = cfg.key("companyField").map(scalar_text).filter(|s| !s.trim().is_empty()).unwrap_or_else(|| "company_id".into());
     if !is_plain(&field) || !catalog.has_column(table, &field).await? {
-        return Ok(None);
+        return Ok(alive);
     }
     let qualified = format!("{table}.{field}");
-    Ok(Some(col(qualified.clone()).eq(company) | col(qualified).is_null()))
+    let same = col(qualified.clone()).eq(company) | col(qualified).is_null();
+    Ok(Some(match alive {
+        Some(alive) => alive & same,
+        None => same,
+    }))
 }
 
 /// `colsSelect` como lista `[{label, value}]`.

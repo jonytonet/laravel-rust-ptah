@@ -49,6 +49,7 @@
                                     "datetime",
                                     "select",
                                     "searchdropdown",
+                                    "manytomany",
                                     "boolean",
                                     "file",
                                     "image",
@@ -261,6 +262,15 @@
                                 "description": "Read by the runtime — see docs/Configuration.md"
                             },
                             "colsOrderBy": {
+                                "description": "Read by the runtime — see docs/Configuration.md"
+                            },
+                            "colsPivotForeign": {
+                                "description": "Read by the runtime — see docs/Configuration.md"
+                            },
+                            "colsPivotRelated": {
+                                "description": "Read by the runtime — see docs/Configuration.md"
+                            },
+                            "colsPivotTable": {
                                 "description": "Read by the runtime — see docs/Configuration.md"
                             },
                             "colsPlaceholder": {
@@ -494,6 +504,9 @@
                                         "colsOnChange",
                                         "colsOperator",
                                         "colsOrderBy",
+                                        "colsPivotForeign",
+                                        "colsPivotRelated",
+                                        "colsPivotTable",
                                         "colsPlaceholder",
                                         "colsRelacao",
                                         "colsRelacaoExibe",

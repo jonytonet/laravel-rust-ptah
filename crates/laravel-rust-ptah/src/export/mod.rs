@@ -226,7 +226,7 @@ impl Cell {
 fn pdf_cell(c: &Col, row: &Map<String, Value>) -> String {
     let value = cell(c, row);
     // Um texto vazio fica vazio; so o nulo vira `-` (o `$value ?? '-'` do PHP).
-    if value == Cell::Empty && !row.contains_key(&format!("{EXPORT_SHOWN}{}", c.field)) && row.get(&c.field) == Some(&Value::String(String::new())) {
+    if value == Cell::Empty && !row.contains_key(&format!("{EXPORT_SHOWN}{}", c.field)) && (crate::links::is(c) || row.get(&c.field) == Some(&Value::String(String::new()))) {
         return String::new();
     }
     if matches!(value, Cell::Number(_)) && !c.cents()
@@ -251,6 +251,7 @@ pub fn cell(c: &Col, row: &Map<String, Value>) -> Cell {
     let value = row.get(&c.field).cloned().unwrap_or(Value::Null);
     match &value {
         Value::Null => Cell::Empty,
+        _ if crate::links::is(c) => Some(crate::links::text(&value)).filter(|s| !s.is_empty()).map_or(Cell::Empty, Cell::Text),
         _ if crate::repeater::is(c) => Cell::Text(crate::repeater::text(c, &value)),
         _ if c.cents() && php::value_is_numeric(&value) => Cell::Number(php::float_of(&value) / 100.0),
         Value::Bool(b) => Cell::Text(yes_no(*b)),

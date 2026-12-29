@@ -14,6 +14,12 @@ Rust leaves beta.
 
 ### Added
 
+- **Several related records in one field.** `colsTipo: manytomany` links a record to many others through a
+  pivot table, such as the tags of a product. `colsPivotTable`, `colsPivotForeign`, and `colsPivotRelated`
+  (`pivot=`, `pivot_foreign=`, `pivot_related=` in `ptah:config`) name the pivot; the `colsSD*` keys name the
+  related model and its label. The form has a chip for each record and a search to add more, the listing shows
+  tags, and the filter finds the records with, or without, a related one. The links are saved in the transaction
+  of the record, and they go to the history.
 - **Lists inside a record.** `colsTipo: repeater` keeps a list of lines in one JSON column, such as the items
   of a budget. `colsRepeater` names the fields of each line (`product=Product,required; qty=Quantity,number`),
   and the form draws the lines with buttons to add, remove, and reorder. The server keeps only the known fields,
@@ -45,6 +51,11 @@ Rust leaves beta.
 
 - `?f[id]=` filters every screen, even when the config has no `id` column. A denied column still never
   filters.
+
+### Fixed
+
+- **The search of a relation offered records from the trash.** They no longer appear, in the form or in the
+  filter, and an import by name does not find them.
 
 ## [0.5.0] - 2026-12-28
 

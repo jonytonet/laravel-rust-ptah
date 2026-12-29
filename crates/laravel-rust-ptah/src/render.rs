@@ -84,7 +84,12 @@ pub fn cell(col: &Col, value: &Value, row: &Map<String, Value>) -> String {
         shown = Value::String(if col.get("_wholeText").is_some() { text } else { crate::repeater::excerpt(&text) });
     }
 
-    let rendered = apply(col, &shown, row, &helper);
+    let links = crate::links::is(col);
+    if links {
+        shown = Value::String(crate::links::text(value));
+    }
+
+    let rendered = if links && renderer.is_empty() && helper.is_empty() { crate::links::html(value, col.get("_wholeText").is_some()) } else { apply(col, &shown, row, &helper) };
 
     let icon = col.text("colsCellIcon");
     let icon = if icon.is_empty() { String::new() } else { format!("<span class=\"{} mr-1\"></span>", escape(&icon_class(&icon))) };

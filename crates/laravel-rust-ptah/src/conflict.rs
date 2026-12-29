@@ -41,6 +41,11 @@ fn is_decimal(text: &str) -> bool {
 
 fn fingerprint(cfg: &ScreenConfig, id: &Value, c: &Col, value: &Value) -> String {
     let mut text = match value {
+        _ if crate::links::is(c) => {
+            let mut ids = crate::links::values(value);
+            ids.sort();
+            ids.join(",")
+        }
         Value::Null => String::new(),
         Value::Bool(on) => if *on { "1" } else { "0" }.to_owned(),
         Value::Array(_) | Value::Object(_) => value.to_string(),
@@ -86,6 +91,7 @@ pub(crate) struct Conflict {
     base: String,
 }
 
+#[derive(Clone)]
 pub(crate) struct Merged {
     pub(crate) field: String,
     value: Value,
@@ -229,7 +235,9 @@ pub(crate) fn gone() -> Response {
 /// A linha como esta agora, travada ate o fim da transacao.
 pub(crate) async fn locked_row(query: db::Builder, cfg: &ScreenConfig) -> laravel::Result<Option<Map<String, Value>>> {
     let query = if cfg.soft_deletes() { query.filter(col("deleted_at").is_null()) } else { query };
-    Ok(query.lock_for_update().first::<JsonRow>().await?.map(|JsonRow(row)| row))
+    let Some(JsonRow(mut row)) = query.lock_for_update().first::<JsonRow>().await? else { return Ok(None) };
+    crate::links::fill(cfg, &mut row).await?;
+    Ok(Some(row))
 }
 
 #[cfg(test)]

@@ -90,7 +90,7 @@ pub fn fields(cfg: &ScreenConfig) -> Vec<Value> {
 
 /// As opcoes do searchdropdown (`colsSD*`) que o cliente nao deduz; null nos outros tipos.
 fn lookup(cfg: &ScreenConfig, c: &Col) -> Value {
-    if c.kind != "searchdropdown" {
+    if c.kind != "searchdropdown" && !crate::links::is(c) {
         return Value::Null;
     }
     let parent = Some(c.text("colsSDDependsOn")).filter(|p| !p.is_empty());
@@ -143,10 +143,10 @@ async fn find(screen: &Screen, cfg: &ScreenConfig, id: &str, scope: Option<&(Str
     if cfg.soft_deletes() {
         query = query.filter(col("deleted_at").is_null());
     }
-    Ok(query.first::<JsonRow>().await?.map(|JsonRow(mut row)| {
-        crate::permission::strip_denied(&mut row, &cfg.denied);
-        row
-    }))
+    let Some(JsonRow(mut row)) = query.first::<JsonRow>().await? else { return Ok(None) };
+    crate::permission::strip_denied(&mut row, &cfg.denied);
+    crate::links::fill(cfg, &mut row).await?;
+    Ok(Some(row))
 }
 
 /// A linha inteira pelo id (as regras de notificacao: os placeholders sao filtrados por elas).
@@ -213,6 +213,7 @@ pub(crate) fn form_data(cfg: &ScreenConfig, row: &Map<String, Value>) -> Map<Str
     }
     crate::rich_text::clean_fields(cfg, &mut data);
     crate::repeater::tidy(cfg, &mut data, true);
+    crate::links::tidy(cfg, &mut data, true);
     data
 }
 
@@ -296,7 +297,7 @@ pub(crate) fn sd_settings(c: &Col) -> SdSettings {
         target = format!("{}\\{}", c.text("colsSDService").trim_end_matches(['\\', '/']), c.text("colsSDServiceMethod"));
     }
     SdSettings {
-        service: tipo == "service",
+        service: tipo == "service" && !crate::links::is(c),
         target,
         label: first(&["colsSDLabel", "colsSDLabelField", "colsSdSelectColumn"], "name"),
         value: first(&["colsSDValor", "colsSDValueField", "colsSdValueColumn"], "id"),
@@ -569,6 +570,7 @@ async fn save(screen: &Screen, cfg: &ScreenConfig, request: &Request, current: O
     let Submission { data: mut sent, base, files } = submission(request).await?;
     crate::rich_text::clean_fields(cfg, &mut sent);
     crate::repeater::tidy(cfg, &mut sent, editing);
+    crate::links::tidy(cfg, &mut sent, editing);
     let writable: Vec<&Col> = cfg.form().filter(|c| c.saved()).collect();
     let files: HashMap<String, UploadedFile> =
         files.into_iter().filter(|(f, _)| writable.iter().any(|c| c.field == *f && matches!(c.kind.as_str(), "image" | "file"))).collect();
@@ -612,7 +614,7 @@ async fn save(screen: &Screen, cfg: &ScreenConfig, request: &Request, current: O
         .filter(|c| !editing || sent.contains_key(&c.field) || files.contains_key(&c.field))
         .filter(|c| !(editing && cfg.write_only(c) && blank(c)))
         .collect();
-    let mut errors = validate::form(touched.iter().copied().filter(|c| !crate::repeater::is(c)), &check);
+    let mut errors = validate::form(touched.iter().copied().filter(|c| !crate::repeater::is(c) && !crate::links::is(c)), &check);
     for c in touched.iter().filter(|c| crate::repeater::is(c)) {
         if let Some(message) = crate::repeater::problem(c, &crate::repeater::rows(c, check.get(&c.field).unwrap_or(&Value::Null))) {
             errors.insert(c.field.clone(), Value::String(message));
@@ -626,6 +628,12 @@ async fn save(screen: &Screen, cfg: &ScreenConfig, request: &Request, current: O
         }
     }
     let mut catalog = Catalog::with(&cfg.table, cfg.columns.clone());
+    for c in touched.iter().filter(|c| crate::links::is(c)) {
+        let value = check.get(&c.field).unwrap_or(&Value::Null);
+        if let Some(message) = crate::links::problem(&mut catalog, cfg, scope.as_ref().map(|(_, c)| *c), c, value, current.as_ref()).await? {
+            errors.insert(c.field.clone(), Value::String(message));
+        }
+    }
     let dropdowns: Vec<&Col> = touched.iter().copied().filter(|c| c.kind == "searchdropdown" && !errors.contains_key(&c.field)).collect();
     for c in dropdowns {
         let value = merged.get(&c.field).cloned().unwrap_or(Value::Null);
@@ -649,6 +657,10 @@ async fn save(screen: &Screen, cfg: &ScreenConfig, request: &Request, current: O
             continue;
         }
         if cfg.write_only(c) && blank(c) {
+            continue;
+        }
+        if crate::links::is(c) {
+            record.insert(c.field.clone(), value.clone());
             continue;
         }
         if crate::repeater::is(c) && c.nullable && value.as_array().is_some_and(Vec::is_empty) {
@@ -693,6 +705,7 @@ async fn save(screen: &Screen, cfg: &ScreenConfig, request: &Request, current: O
     let mut bad = Map::new();
     for (field, value) in &record {
         let (data_type, nullable, label) = match cfg.form().find(|c| c.field == *field) {
+            Some(c) if crate::links::is(c) => continue,
             Some(c) => (c.data_type.clone(), c.nullable, c.label.clone()),
             None if field != "id" && cfg.has_column(field) => (cfg.column_type(field).unwrap_or_default().to_owned(), true, field.clone()),
             None => continue,
@@ -746,12 +759,29 @@ async fn save(screen: &Screen, cfg: &ScreenConfig, request: &Request, current: O
         Some(row) => crate::history::snapshot(&screen.table, cfg.column_type("id").unwrap_or("bigint"), row.get("id").unwrap_or(&Value::Null)).await,
         None => None,
     };
+    // Os vinculos entram na transacao do registro: ou tudo e gravado, ou nada.
+    let has_links = cfg.form().any(|c| crate::links::is(c));
+    let linked = std::sync::Mutex::new(Vec::new());
+    let link = async |id: &Value, skip: &[crate::conflict::Merged]| -> laravel::Result<()> {
+        let changed = crate::links::save(cfg, id, &record, skip).await?;
+        if let Ok(mut linked) = linked.lock() {
+            *linked = changed;
+        }
+        Ok(())
+    };
     let written = match &current {
         Some(row) => {
             let key = coerce::to_db(row.get("id").unwrap_or(&Value::Null), cfg.column_type("id").unwrap_or("bigint"), false, "id").map_err(|_| laravel::abort(404))?;
             let id = row.get("id").cloned().unwrap_or(Value::Null);
             let query = || scoped(db::table(screen.table.as_str()).filter(col("id").eq(key.clone())), screen, cfg, scope.as_ref());
-            if watching.is_none() {
+            if watching.is_none() && has_links {
+                db::transaction(async |_| -> laravel::Result<()> {
+                    query().update(all(&[])).await?;
+                    link(&id, &[]).await
+                })
+                .await
+                .map(|()| id)
+            } else if watching.is_none() {
                 query().update(all(&[])).await.map(|_| id)
             } else {
                 // Uma ultima olhada, com a linha travada: as regras, os arquivos e os hooks levaram tempo.
@@ -769,6 +799,10 @@ async fn save(screen: &Screen, cfg: &ScreenConfig, request: &Request, current: O
                         return Err(laravel::Error::msg("ptah: two people changed the same field"));
                     }
                     query().update(values).await?;
+                    if has_links {
+                        let late = late.lock().ok().and_then(|l| l.as_ref().map(|(found, _)| found.merged.clone())).unwrap_or_default();
+                        link(&id, &late).await?;
+                    }
                     Ok(())
                 })
                 .await;
@@ -792,6 +826,14 @@ async fn save(screen: &Screen, cfg: &ScreenConfig, request: &Request, current: O
                     (Ok(()), None) => Ok(id),
                 }
             }
+        }
+        None if has_links => {
+            db::transaction(async |_| -> laravel::Result<Value> {
+                let id = json!(db::table(screen.table.as_str()).insert_get_id(all(&[]), "id").await?);
+                link(&id, &[]).await?;
+                Ok(id)
+            })
+            .await
         }
         None => db::table(screen.table.as_str()).insert_get_id(all(&[]), "id").await.map(|id| json!(id)),
     };
@@ -822,7 +864,15 @@ async fn save(screen: &Screen, cfg: &ScreenConfig, request: &Request, current: O
 
     // O historico e as notificacoes da tela (antes dos hooks depois de gravar, como os eventos do
     // model no PHP).
-    if let Some(after) = crate::history::snapshot(&screen.table, cfg.column_type("id").unwrap_or("bigint"), &id).await {
+    let linked = linked.into_inner().unwrap_or_default();
+    if let Some(mut after) = crate::history::snapshot(&screen.table, cfg.column_type("id").unwrap_or("bigint"), &id).await {
+        let mut before = before;
+        for (field, old, new) in &linked {
+            if let Some(before) = &mut before {
+                before.insert(field.clone(), old.clone());
+            }
+            after.insert(field.clone(), new.clone());
+        }
         match &before {
             Some(before) => crate::history::updated(&screen.table, &id, before, &after, Some(request)).await,
             None => {
@@ -834,7 +884,7 @@ async fn save(screen: &Screen, cfg: &ScreenConfig, request: &Request, current: O
             }
         }
     }
-    notify(&screen.table, cfg, if editing { "updated" } else { "created" }, &id, current.as_ref(), request).await;
+    notify(&screen.table, cfg, if editing { "updated" } else { "created" }, &id, current.as_ref().filter(|_| linked.is_empty()), request).await;
 
     let mut redirect = None;
     if let Some(h) = hooks {
