@@ -277,7 +277,7 @@ impl PluginRegistry<'_> {
 
     /// Um widget do dashboard.
     pub fn widget(&mut self, widget: Widget) {
-        let label = widget.clone().into_value().get("label").map(scalar_text).unwrap_or_default();
+        let label = widget.value().get("label").map(scalar_text).unwrap_or_default();
         self.note("widget", &label);
         self.change(|p| p.widget(widget));
     }

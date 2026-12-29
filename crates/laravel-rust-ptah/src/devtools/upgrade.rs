@@ -119,12 +119,29 @@ pub(crate) fn pending_from_status(output: &str) -> Vec<String> {
         .lines()
         .filter_map(|l| {
             let parts: Vec<&str> = l.split_whitespace().collect();
-            (parts.len() >= 2 && parts.last().is_some_and(|s| s.eq_ignore_ascii_case("pending")) && parts[0].chars().next().is_some_and(|c| c.is_ascii_digit())).then(|| parts[0].to_owned())
+            // "pending" ou "pending, out of order"; o que ja rodou tem o lote na segunda coluna.
+            (parts.get(1).is_some_and(|s| s.trim_end_matches(',').eq_ignore_ascii_case("pending")) && parts[0].chars().next().is_some_and(|c| c.is_ascii_digit())).then(|| parts[0].to_owned())
         })
         .collect()
 }
 
-fn pending_migrations(root: &Path) -> Vec<Value> {
+/// As migracoes do app e dos pacotes que ainda nao rodaram. Pergunta ao `migrate:status` deste mesmo
+/// programa, entao nao precisa dos fontes. Num teste, nada.
+pub async fn pending_migrations() -> laravel::Result<Vec<String>> {
+    let program = std::env::current_exe()?;
+    if program.parent().is_some_and(|dir| dir.ends_with("deps")) {
+        return Ok(Vec::new());
+    }
+    let mut command = tokio::process::Command::new(program);
+    command.arg("migrate:status").current_dir(&laravel::config().app.base_path).env("NO_COLOR", "1").kill_on_drop(true);
+    let out = command.output().await?;
+    if !out.status.success() {
+        return Err(laravel::Error::msg(format!("ptah: migrate:status failed: {}", String::from_utf8_lossy(&out.stderr).trim())));
+    }
+    Ok(pending_from_status(&String::from_utf8_lossy(&out.stdout)))
+}
+
+fn check_migrations(root: &Path) -> Vec<Value> {
     let Ok(exe) = std::env::current_exe() else { return Vec::new() };
     let Ok(out) = std::process::Command::new(exe).arg("migrate:status").current_dir(root).env("NO_COLOR", "1").output() else { return Vec::new() };
     let pending = pending_from_status(&String::from_utf8_lossy(&out.stdout));
@@ -229,7 +246,7 @@ pub(crate) async fn inspect(root: &Path) -> Vec<Value> {
     out.extend(ui_package(root));
     out.extend(generated_check(root));
     out.extend(preferences_fk().await);
-    out.extend(pending_migrations(root));
+    out.extend(check_migrations(root));
     out.extend(structure_editor());
     out.extend(agents(root));
     out.extend(cargo_constraint(root));
@@ -290,7 +307,7 @@ mod tests {
     #[test]
     fn achados_puros() {
         assert_eq!(dead_env_keys("PTAH_LOCALE=en\n# PTAH_OLD=1\nPTAH_CSS=bootstrap\nAPP_ENV=x\nexport PTAH_PDF_DRIVER=fpdf\n"), ["PTAH_CSS", "PTAH_PDF_DRIVER"]);
-        assert_eq!(pending_from_status("Migration  Batch  Status\n2026_01_01_000000_create_x 1 ran\n2026_02_02_000000_create_y   pending\n"), ["2026_02_02_000000_create_y"]);
+        assert_eq!(pending_from_status("Migration  Batch  Status\n2026_01_01_000000_create_x 1 ran\n2026_02_02_000000_create_y   pending\n2026_01_02_000000_pending  1  ran\n2026_01_03_000000_z   pending, out of order\n"), ["2026_02_02_000000_create_y", "2026_01_03_000000_z"]);
         assert_eq!(pinned("[dependencies]\nlaravel-rust-ptah = \"=0.0.1\"\n").as_deref(), Some("=0.0.1"));
         assert_eq!(pinned("laravel-rust-ptah = { version = \"=0.1.2\", path = \"x\" }").as_deref(), Some("=0.1.2"));
         assert_eq!(pinned("laravel-rust-ptah = \"0.1\"\nlaravel-rust-ptah-x = \"=1\"\n"), None);

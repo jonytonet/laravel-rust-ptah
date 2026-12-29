@@ -1,0 +1,31 @@
+[package]
+name = "laravel-rust-ptah-health"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license = "MIT"
+description = "Health checks for laravel-rust-ptah: database, queue, schedule, disk, certificate and more, on a screen, on the dashboard and in a command."
+repository = "https://github.com/jonytonet/laravel-rust-ptah"
+readme = "README.md"
+keywords = ["laravel", "ptah", "health", "monitoring"]
+categories = ["web-programming"]
+
+[lib]
+name = "ptah_health"
+
+[features]
+default = ["postgres"]
+mysql = ["laravel-rust-ptah/mysql"]
+postgres = ["laravel-rust-ptah/postgres"]
+
+[dependencies]
+laravel-rust = { version = ">=0.7", default-features = false, features = ["database"] }
+laravel-rust-ptah = { version = "0.8.1", path = "../laravel-rust-ptah", default-features = false }
+fs4 = { version = "1", default-features = false, features = ["sync"] }
+serde_json = "1"
+tokio = { version = "1", features = ["time"] }
+tracing = "0.1"
+x509-parser = "0.18"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt"] }

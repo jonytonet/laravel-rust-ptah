@@ -19,6 +19,7 @@ pub(crate) mod schema;
 mod screen;
 pub(crate) mod skills;
 mod upgrade;
+pub use upgrade::pending_migrations;
 mod why_empty;
 
 use laravel::db::{self, col};

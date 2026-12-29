@@ -21,7 +21,9 @@
 //! (`deleted_at`) como o escopo global do SoftDeletes, e `permission` esconde o widget de quem nao
 //! tem `read` naquele objeto.
 
-use std::sync::OnceLock;
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::{Arc, OnceLock};
 
 use laravel::cache;
 use laravel::db::{self, Condition, col};
@@ -33,6 +35,7 @@ use serde_json::{Map, Value, json};
 use crate::catalog::{Catalog, is_plain, is_safe};
 use crate::config::{HIDDEN, scalar_text};
 use crate::filters::week_start;
+use crate::gate::{Action, Gate};
 use crate::lang::t;
 use crate::row::JsonRow;
 
@@ -44,15 +47,28 @@ const OPERATORS: [&str; 12] = ["=", "!=", "<>", ">", ">=", "<", "<=", "like", "i
 /// `model` —, `aggregate`, `field`, `period`, `date_field`, `format`, `color`, `link`,
 /// `permission`, `cache`, `company_field`, `where`, `days`, `group`, `group_by`, `labels`, `limit`,
 /// `columns`).
-#[derive(Debug, Clone)]
-pub struct Widget(Map<String, Value>);
+#[derive(Clone)]
+pub struct Widget {
+    map: Map<String, Value>,
+    stat: Option<Arc<dyn Fn() -> StatFuture + Send + Sync>>,
+    gate: Option<Arc<dyn Gate>>,
+}
+
+/// O numero de um widget e a cor dele (None fica com a do widget).
+pub type StatFuture = Pin<Box<dyn Future<Output = laravel::Result<(f64, Option<&'static str>)>> + Send>>;
+
+impl std::fmt::Debug for Widget {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("Widget").field(&self.map).finish_non_exhaustive()
+    }
+}
 
 impl Widget {
     fn of(kind: &str, label: &str) -> Self {
         let mut map = Map::new();
         map.insert("type".into(), json!(kind));
         map.insert("label".into(), json!(label));
-        Self(map)
+        Self { map, stat: None, gate: None }
     }
 
     /// Um numero (count/sum/avg) no periodo.
@@ -77,11 +93,11 @@ impl Widget {
 
     /// Um widget na forma de JSON (as chaves do PHP; `model` vale como a tabela).
     pub fn from_json(value: Value) -> Self {
-        Self(value.as_object().cloned().unwrap_or_default())
+        Self { map: value.as_object().cloned().unwrap_or_default(), stat: None, gate: None }
     }
 
     fn set(mut self, key: &str, value: Value) -> Self {
-        self.0.insert(key.to_owned(), value);
+        self.map.insert(key.to_owned(), value);
         self
     }
 
@@ -143,7 +159,7 @@ impl Widget {
     /// `in`, `not in`, `null`, `not null`).
     #[must_use]
     pub fn filter(mut self, column: &str, operator: &str, value: Value) -> Self {
-        let list = self.0.entry("where").or_insert_with(|| json!([]));
+        let list = self.map.entry("where").or_insert_with(|| json!([]));
         if let Some(items) = list.as_array_mut() {
             items.push(json!([column, operator, value]));
         }
@@ -177,19 +193,36 @@ impl Widget {
         self.set("columns", json!(columns))
     }
 
-    pub(crate) fn into_value(self) -> Value {
-        Value::Object(self.0)
+    /// O numero de um `stat` vem desta funcao, no lugar da tabela.
+    #[must_use]
+    pub fn stat_from<F>(mut self, stat: impl Fn() -> F + Send + Sync + 'static) -> Self
+    where
+        F: Future<Output = laravel::Result<(f64, Option<&'static str>)>> + Send + 'static,
+    {
+        self.stat = Some(Arc::new(move || Box::pin(stat())));
+        self
+    }
+
+    /// Esconde o widget de quem nao pode ler.
+    #[must_use]
+    pub fn gate(mut self, gate: impl Gate) -> Self {
+        self.gate = Some(Arc::new(gate));
+        self
+    }
+
+    pub(crate) fn value(&self) -> &Map<String, Value> {
+        &self.map
     }
 }
 
 /// Os widgets declarados: (grupo, definicao). Sem grupo, o do dashboard.
-static WIDGETS: OnceLock<Vec<(String, Value)>> = OnceLock::new();
+static WIDGETS: OnceLock<Vec<(String, Widget)>> = OnceLock::new();
 
-pub(crate) fn set(widgets: Vec<(String, Value)>) {
+pub(crate) fn set(widgets: Vec<(String, Widget)>) {
     let _ = WIDGETS.set(widgets);
 }
 
-fn widgets_of(group: &str) -> Vec<Value> {
+fn widgets_of(group: &str) -> Vec<Widget> {
     WIDGETS.get().map(|all| all.iter().filter(|(g, _)| g == group).map(|(_, w)| w.clone()).collect()).unwrap_or_default()
 }
 
@@ -641,7 +674,19 @@ async fn latest(w: &Map<String, Value>, company: i64) -> Out<Map<String, Value>>
     Ok(out)
 }
 
-async fn data(w: &Map<String, Value>, company: i64) -> Out<Map<String, Value>> {
+async fn data(widget: &Widget, company: i64) -> Out<Map<String, Value>> {
+    let w = &widget.map;
+    if let Some(stat) = &widget.stat {
+        let (number, color) = stat().await?;
+        let raw = int_or_float(number);
+        let mut out = Map::new();
+        out.insert("value".into(), json!(format(&raw, &text_or(w, "format", "number"))));
+        out.insert("raw".into(), raw);
+        if let Some(color) = color {
+            out.insert("color".into(), json!(color));
+        }
+        return Ok(out);
+    }
     let today = laravel::time::today();
     match w.get("type").filter(|v| !v.is_null()).map_or_else(|| "stat".to_owned(), scalar_text).as_str() {
         "stat" => stat(w, company, today).await,
@@ -653,7 +698,8 @@ async fn data(w: &Map<String, Value>, company: i64) -> Out<Map<String, Value>> {
 }
 
 /// `compute`: o widget calculado (do cache por `cache` segundos, padrao 60, por empresa e usuario).
-async fn compute(w: &Map<String, Value>, index: usize, company: i64, user: Option<i64>) -> Value {
+async fn compute(widget: &Widget, index: usize, company: i64, user: Option<i64>) -> Value {
+    let w = &widget.map;
     let color = text(w, "color");
     let link = text(w, "link");
     let mut base = Map::new();
@@ -670,7 +716,7 @@ async fn compute(w: &Map<String, Value>, index: usize, company: i64, user: Optio
         // So o resultado bom vai ao cache; um erro da definicao volta sem passar por ele.
         match cache::get::<Value>(&key).await {
             Ok(Some(Value::Object(hit))) => Ok(hit),
-            _ => match data(w, company).await {
+            _ => match data(widget, company).await {
                 Ok(fresh) => {
                     let _ = cache::put(&key, &Value::Object(fresh.clone()), seconds.seconds()).await;
                     Ok(fresh)
@@ -679,12 +725,16 @@ async fn compute(w: &Map<String, Value>, index: usize, company: i64, user: Optio
             },
         }
     } else {
-        data(w, company).await
+        data(widget, company).await
     };
     match result {
         Ok(values) => {
             for (k, v) in values {
-                base.entry(k).or_insert(v);
+                if k == "color" {
+                    base.insert(k, v);
+                } else {
+                    base.entry(k).or_insert(v);
+                }
             }
         }
         Err(fail) => {
@@ -722,11 +772,15 @@ pub(crate) async fn visible(request: &Request, group: &str) -> laravel::Result<V
     let user = crate::permission::service::user_of(request).await?;
     let mut out = Vec::new();
     for (i, widget) in widgets_of(group).iter().enumerate() {
-        let Some(w) = widget.as_object() else { continue };
-        if !can_see(w, request).await? {
+        if !can_see(&widget.map, request).await? {
             continue;
         }
-        out.push(compute(w, i, company, user).await);
+        if let Some(gate) = &widget.gate
+            && !gate.allows(request, Action::Read).await?
+        {
+            continue;
+        }
+        out.push(compute(widget, i, company, user).await);
     }
     Ok(out)
 }
@@ -798,10 +852,10 @@ mod tests {
 
     #[test]
     fn construtor_e_celula() {
-        let w = Widget::stat("Clientes").table("customers").filter("status", "=", json!("active")).filter("deleted_at", "null", Value::Null).into_value();
+        let w = Widget::stat("Clientes").table("customers").filter("status", "=", json!("active")).filter("deleted_at", "null", Value::Null).value().clone();
         assert_eq!(w["where"], json!([["status", "=", "active"], ["deleted_at", "null", null]]));
         assert_eq!(w["type"], "stat");
-        let w = Widget::from_json(json!({"type": "latest", "model": "App\\Models\\Customer", "columns": ["name"]})).into_value();
+        let w = Widget::from_json(json!({"type": "latest", "model": "App\\Models\\Customer", "columns": ["name"]})).value().clone();
         assert_eq!(w["model"], "App\\Models\\Customer");
         // Data nunca vazia: o formato do PHP 1.67.3 (d/m/Y H:i:s).
         assert_eq!(cell(Some(&json!("2026-12-02T10:11:12.000000Z"))), "02/12/2026 10:11:12");

@@ -26,11 +26,19 @@ Rust leaves beta.
 - **`laravel-rust-ptah-webhooks`, a new crate**: sends the records that change to other systems, signed (HMAC-SHA256),
   with five attempts and two screens for a MASTER: Webhooks and Deliveries. The delivery is stored with the record, so a
   stopped queue loses nothing.
-- For plugins: `Screen::default_config`, the config of a screen while nobody saved one; `notify_masters`, and
-  `screen_keys`.
+- **`laravel-rust-ptah-health`, a new crate**: checks of the database, queue, schedule, disk, files, cache, migrations, debug mode,
+  certificate, and webhooks, every five minutes. A screen and a card for a MASTER, a notification when a check goes wrong
+  and when it is back, and the command `ptah:health`, which exits with 1 when there is a problem. An application adds its own checks.
+- `Widget::stat_from`, a stat whose number and color come from a function, and `Widget::gate`, who sees it.
+- For plugins: `Screen::default_config`, the config of a screen while nobody saved one; `notify_masters`,
+  `pending_migrations`, and `screen_keys`.
 - The mask rule `alnum_upper`: letters and digits, stored in upper case.
 - `ptah:map` lists the plugins, `ptah:config:doctor` reports a field type whose plugin is missing, and
   `ptah:check` a `colsFill` that points at no column.
+
+### Fixed
+
+- `ptah:upgrade-check` did not list a migration that `migrate:status` calls "pending, out of order".
 
 ## [0.8.1] - 2026-12-29
 

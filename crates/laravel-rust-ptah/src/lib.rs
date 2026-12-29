@@ -117,7 +117,8 @@ pub use auth::{AuthOptions, AuthUser};
 pub use bulk::{BulkActionHandler, BulkFuture};
 pub use action_visibility::ActionVisibility;
 pub use cell_method::{CellMethod, arg_text as cell_arg_text};
-pub use dashboard::Widget;
+pub use dashboard::{StatFuture, Widget};
+pub use devtools::pending_migrations;
 pub use gate::{Action, Gate, GateFuture};
 pub use hooks::{CrudHooks, HookContext, HookError, HookFuture, Record};
 pub use sd::{LookupFuture, LookupItem, SearchDropdownSource};
@@ -175,7 +176,7 @@ pub struct PtahServiceProvider {
     /// As configuracoes do sistema declaradas (`setting`, `settings`): o `config/ptah-settings.php`.
     settings: Vec<(String, system_settings::SettingDef)>,
     /// Os widgets do dashboard (grupo, definicao): o `config/ptah-dashboard.php` do PHP.
-    widgets: Vec<(String, serde_json::Value)>,
+    widgets: Vec<(String, Widget)>,
     /// As ferramentas e os /comandos do assistente de IA (o `ptah.ai_agent.tools` / `commands`).
     ai_tools: Vec<std::sync::Arc<dyn AiTool>>,
     ai_commands: Vec<(String, AiCommand)>,
@@ -344,7 +345,7 @@ impl PtahServiceProvider {
     /// `.widget(ptah::Widget::stat("Clientes").table("customers"))`.
     #[must_use]
     pub fn widget(mut self, widget: Widget) -> Self {
-        self.widgets.push((dashboard::DEFAULT_GROUP.to_owned(), widget.into_value()));
+        self.widgets.push((dashboard::DEFAULT_GROUP.to_owned(), widget));
         self
     }
 
@@ -352,7 +353,7 @@ impl PtahServiceProvider {
     /// `'financeiro' => [...]` do PHP).
     #[must_use]
     pub fn widget_in(mut self, group: &str, widget: Widget) -> Self {
-        self.widgets.push((group.to_owned(), widget.into_value()));
+        self.widgets.push((group.to_owned(), widget));
         self
     }
 
