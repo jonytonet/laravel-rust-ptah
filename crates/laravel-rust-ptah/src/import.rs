@@ -350,7 +350,7 @@ impl Runtime {
 /// leitura), sem imagem e sem os negados. Nem senha nem coluna escondida (`Screen::hidden`): a
 /// planilha gravaria o texto como veio, sem o hash nem o hook que cifra.
 pub(crate) fn form_cols(cfg: &ScreenConfig) -> Vec<&Col> {
-    cfg.form().filter(|c| c.saved() && c.kind != "image" && !cfg.denied.contains(&c.field) && !cfg.write_only(c)).collect()
+    cfg.form().filter(|c| c.saved() && c.kind != "image" && !crate::repeater::is(c) && !cfg.denied.contains(&c.field) && !cfg.write_only(c)).collect()
 }
 
 fn fields(cfg: &ScreenConfig) -> Vec<Value> {

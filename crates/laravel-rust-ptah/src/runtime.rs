@@ -1344,7 +1344,7 @@ impl Runtime {
                 let display = shown.get(&c.field).and_then(|v| v[i].clone()).unwrap_or_else(|| raw.clone());
                 let raw_key = raw.clone();
                 // Uma senha nunca vai ao navegador: nem o hash no `value` (o `html` ja e ••••••).
-                let value = if c.kind == "password" || matches!(raw, Value::Array(_) | Value::Object(_)) { Value::Null } else { raw };
+                let value = if crate::repeater::is(c) { Value::String(crate::repeater::text(c, &raw)) } else if c.kind == "password" || matches!(raw, Value::Array(_) | Value::Object(_)) { Value::Null } else { raw };
                 let value = match &value {
                     Value::String(text) if c.kind == "richtext" => Value::String(crate::rich_text::text(text)),
                     Value::String(text) if grouped && matches!(c.data_type.as_str(), "smallint" | "integer" | "bigint") => {

@@ -43,6 +43,7 @@
                                     "text",
                                     "textarea",
                                     "richtext",
+                                    "repeater",
                                     "number",
                                     "date",
                                     "datetime",
@@ -328,6 +329,15 @@
                             "colsRendererQrSize": {
                                 "description": "Read by the runtime — see docs/Configuration.md"
                             },
+                            "colsRepeater": {
+                                "description": "Read by the runtime — see docs/Configuration.md"
+                            },
+                            "colsRepeaterMax": {
+                                "description": "Read by the runtime — see docs/Configuration.md"
+                            },
+                            "colsRepeaterMin": {
+                                "description": "Read by the runtime — see docs/Configuration.md"
+                            },
                             "colsReverse": {
                                 "description": "Read by the runtime — see docs/Configuration.md"
                             },
@@ -506,6 +516,9 @@
                                         "colsRendererMax",
                                         "colsRendererMaxChars",
                                         "colsRendererQrSize",
+                                        "colsRepeater",
+                                        "colsRepeaterMax",
+                                        "colsRepeaterMin",
                                         "colsReverse",
                                         "colsSDArraySearch",
                                         "colsSDDependsOn",

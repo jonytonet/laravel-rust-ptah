@@ -67,7 +67,7 @@ pub fn fields(cfg: &ScreenConfig) -> Vec<Value> {
         .map(|c| {
             let name = mask_name(c);
             let registered = name.as_deref().and_then(mask::get);
-            json!({
+            let mut field = json!({
                 "field": c.field, "label": c.label, "type": field_type(c), "required": cfg.field_is_required(c),
                 "readonly": !c.editable,
                 "options": c.options.as_ref().map(|o| o.iter().map(|(label, value)| json!({ "label": label, "value": value })).collect::<Vec<_>>()),
@@ -79,7 +79,11 @@ pub fn fields(cfg: &ScreenConfig) -> Vec<Value> {
                 "inputMode": registered.as_ref().map(|m| m.input_mode()),
                 "maxLength": registered.as_ref().and_then(mask::Mask::max_length),
                 "emptyNull": masked(c) && mask_empty_is_null(c),
-            })
+            });
+            if crate::repeater::is(c) {
+                field["repeater"] = crate::repeater::schema(c);
+            }
+            field
         })
         .collect()
 }
@@ -208,6 +212,7 @@ pub(crate) fn form_data(cfg: &ScreenConfig, row: &Map<String, Value>) -> Map<Str
         data.insert("id".into(), id.clone());
     }
     crate::rich_text::clean_fields(cfg, &mut data);
+    crate::repeater::tidy(cfg, &mut data, true);
     data
 }
 
@@ -563,6 +568,7 @@ async fn save(screen: &Screen, cfg: &ScreenConfig, request: &Request, current: O
     let scope = crate::company::scope(cfg, request).await?;
     let Submission { data: mut sent, base, files } = submission(request).await?;
     crate::rich_text::clean_fields(cfg, &mut sent);
+    crate::repeater::tidy(cfg, &mut sent, editing);
     let writable: Vec<&Col> = cfg.form().filter(|c| c.saved()).collect();
     let files: HashMap<String, UploadedFile> =
         files.into_iter().filter(|(f, _)| writable.iter().any(|c| c.field == *f && matches!(c.kind.as_str(), "image" | "file"))).collect();
@@ -606,7 +612,12 @@ async fn save(screen: &Screen, cfg: &ScreenConfig, request: &Request, current: O
         .filter(|c| !editing || sent.contains_key(&c.field) || files.contains_key(&c.field))
         .filter(|c| !(editing && cfg.write_only(c) && blank(c)))
         .collect();
-    let mut errors = validate::form(touched.iter().copied(), &check);
+    let mut errors = validate::form(touched.iter().copied().filter(|c| !crate::repeater::is(c)), &check);
+    for c in touched.iter().filter(|c| crate::repeater::is(c)) {
+        if let Some(message) = crate::repeater::problem(c, &crate::repeater::rows(c, check.get(&c.field).unwrap_or(&Value::Null))) {
+            errors.insert(c.field.clone(), Value::String(message));
+        }
+    }
     for c in &touched {
         if let Some(file) = files.get(&c.field) {
             if let Some(message) = upload::check(c, file) {
@@ -638,6 +649,10 @@ async fn save(screen: &Screen, cfg: &ScreenConfig, request: &Request, current: O
             continue;
         }
         if cfg.write_only(c) && blank(c) {
+            continue;
+        }
+        if crate::repeater::is(c) && c.nullable && value.as_array().is_some_and(Vec::is_empty) {
+            record.insert(c.field.clone(), Value::Null);
             continue;
         }
         // `colsTipo: password` grava o hash (bcrypt), nunca o texto digitado — salvo

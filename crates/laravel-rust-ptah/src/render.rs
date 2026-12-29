@@ -79,6 +79,11 @@ pub fn cell(col: &Col, value: &Value, row: &Map<String, Value>) -> String {
         shown = Value::String(if short { crate::rich_text::excerpt(html) } else { crate::rich_text::text(html) });
     }
 
+    if crate::repeater::is(col) {
+        let text = crate::repeater::text(col, value);
+        shown = Value::String(if col.get("_wholeText").is_some() { text } else { crate::repeater::excerpt(&text) });
+    }
+
     let rendered = apply(col, &shown, row, &helper);
 
     let icon = col.text("colsCellIcon");

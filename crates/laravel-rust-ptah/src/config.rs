@@ -288,13 +288,15 @@ pub fn build(screen: &Screen, columns: &[(String, String, String)], stored: Valu
                 let (data_type, nullable) = found.map_or((String::new(), true), |(_, t, n)| (t.clone(), n == "YES"));
                 let order_by = c.get("colsOrderBy");
                 let kind = non_empty(text(c, "colsTipo")).unwrap_or_else(|| "text".into());
+                // As linhas de uma lista sao JSON: nao ha por que ordenar ou filtrar.
+                let listed = kind != "repeater";
                 cols.push(Col {
                     label: non_empty(text(c, "colsNomeLogico")).unwrap_or_else(|| field.clone()),
                     renderer: non_empty(text(c, "colsRenderer")),
                     align: alignment(c.get("colsAlign")),
                     // Ordenavel como o PHP (sortableColumns): sem ponto no nome e sem metodo
                     // customizado. `colsOrderBy: false` (o legado booleano) desliga.
-                    sortable: !field.contains('.') && text(c, "colsMetodoCustom").is_empty() && !is_false(order_by),
+                    sortable: listed && !field.contains('.') && text(c, "colsMetodoCustom").is_empty() && !is_false(order_by),
                     data_type,
                     nullable,
                     writable: found.is_some() && !is_false(c.get("colsGravar")),
@@ -312,7 +314,7 @@ pub fn build(screen: &Screen, columns: &[(String, String, String)], stored: Valu
                         .unwrap_or_default(),
                     real: found.is_some(),
                     visible: c.get("colsVisibleList").is_none_or(|v| v.is_null() || ptah_bool(Some(v))),
-                    filterable: ptah_bool(c.get("colsIsFilterable")),
+                    filterable: listed && ptah_bool(c.get("colsIsFilterable")),
                     raw: raw.clone(),
                     kind,
                     field,

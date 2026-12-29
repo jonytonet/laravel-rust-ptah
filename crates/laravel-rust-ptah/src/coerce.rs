@@ -27,6 +27,7 @@ pub fn to_db(value: &Value, data_type: &str, nullable: bool, label: &str) -> Res
             "time without time zone" => Db::Time(None),
             "timestamp without time zone" => Db::DateTime(None),
             "timestamp with time zone" => Db::Timestamp(None),
+            "json" | "jsonb" => Db::Json(None),
             _ => Db::Text(None),
         });
     }

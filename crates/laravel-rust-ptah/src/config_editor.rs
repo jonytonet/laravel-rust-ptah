@@ -148,7 +148,7 @@ const ACTIONS: [(&str, Section, Arg); 24] = [
 /// Os valores dos selects do editor, como a view do Blade os lista.
 fn choices() -> Value {
     json!({
-        "fieldTypes": ["text", "number", "date", "datetime", "select", "searchdropdown", "boolean", "textarea", "richtext"],
+        "fieldTypes": ["text", "number", "date", "datetime", "select", "searchdropdown", "boolean", "textarea", "richtext", "repeater"],
         "aligns": ["text-start", "text-center", "text-end"],
         "renderers": ["", "badge", "pill", "boolean", "money", "date", "datetime", "link", "image", "truncate", "number", "filesize", "duration", "code", "color", "progress", "rating", "qrcode"],
         "badgeColors": ["green", "yellow", "red", "blue", "indigo", "purple", "pink", "gray"],
@@ -701,7 +701,7 @@ impl Editor {
             "colsRenderer": "", "colsRendererBadges": [], "colsRendererCurrency": "BRL", "colsRendererCents": false,
             "colsRendererDecimals": 2, "colsRendererMaxChars": 50, "colsRendererLinkTemplate": "", "colsRendererLinkLabel": "",
             "colsRendererLinkNewTab": false, "colsRendererBoolTrue": crate::lang::t("bool_yes"), "colsRendererBoolFalse": crate::lang::t("bool_no"), "colsRendererImageWidth": 40,
-            "colsMask": "", "colsMaskTransform": "", "colsRelacaoNested": "", "colsRelacaoLink": "", "colsValidations": [],
+            "colsMask": "", "colsMaskTransform": "", "colsRelacaoNested": "", "colsRelacaoLink": "", "colsRepeater": "", "colsValidations": [],
             "colsSDTipo": "model", "colsSDInitWithData": true,
             "colsCellStyle": "", "colsCellClass": "", "colsCellIcon": "", "colsMinWidth": "",
         });

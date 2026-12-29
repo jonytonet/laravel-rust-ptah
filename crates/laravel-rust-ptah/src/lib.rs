@@ -88,6 +88,7 @@ mod qs;
 mod relations;
 mod request_memo;
 mod render;
+mod repeater;
 mod rich_text;
 mod row;
 mod runtime;

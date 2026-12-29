@@ -19,8 +19,8 @@ use crate::listing_tabs;
 
 // ── As listas do CrudConfigEnums ─────────────────────────────────────────────
 
-pub const COLUMN_TYPES: [&str; 19] = [
-    "text", "textarea", "richtext", "number", "date", "datetime", "select", "searchdropdown", "boolean", "file", "image", "color", "time", "datetime-local", "range", "email",
+pub const COLUMN_TYPES: [&str; 20] = [
+    "text", "textarea", "richtext", "repeater", "number", "date", "datetime", "select", "searchdropdown", "boolean", "file", "image", "color", "time", "datetime-local", "range", "email",
     "url", "tel", "password",
 ];
 pub const RENDERERS: [&str; 18] = [
@@ -119,6 +119,14 @@ impl ConfigError {
         e.field = Some("joins".into());
         e.actual = Some(table.to_owned());
         e.section = Some("joins".into());
+        e
+    }
+
+    /// `invalidRepeater`.
+    pub fn invalid_repeater(field: &str, problem: &str) -> Self {
+        let mut e = Self::new(format!("The list \"{field}\" has a mistake: {problem}"));
+        e.field = Some(field.to_owned());
+        e.section = Some("cols".into());
         e
     }
 
@@ -501,6 +509,16 @@ fn validate_column(column: &Map<String, Value>, index: usize, model: &str) -> Re
         match kind.as_str() {
             Some("select") if php_empty(column.get("colsSelect")) => {
                 return Err(ConfigError::missing_dependency(&field, "colsSelect", "cols").path(format!("$.cols[{index}].colsSelect")).model(model));
+            }
+            Some("repeater") => {
+                let (fields, problem) = crate::repeater::parse(column.get("colsRepeater"));
+                let error = match problem {
+                    Some(problem) => Some(ConfigError::invalid_repeater(&field, &problem)),
+                    None => fields.is_empty().then(|| ConfigError::missing_dependency(&field, "colsRepeater", "cols")),
+                };
+                if let Some(error) = error {
+                    return Err(error.path(format!("$.cols[{index}].colsRepeater")).model(model));
+                }
             }
             Some("searchdropdown") if php_empty(column.get("colsSDModel")) && php_empty(column.get("colsSDService")) => {
                 return Err(ConfigError::missing_dependency(&field, "colsSDModel or colsSDService", "cols").path(format!("$.cols[{index}]")).model(model));

@@ -14,6 +14,11 @@ Rust leaves beta.
 
 ### Added
 
+- **Lists inside a record.** `colsTipo: repeater` keeps a list of lines in one JSON column, such as the items
+  of a budget. `colsRepeater` names the fields of each line (`product=Product,required; qty=Quantity,number`),
+  and the form draws the lines with buttons to add, remove, and reorder. The server keeps only the known fields,
+  each with its type, and says which line has a mistake. The listing, the exports, and the history show the
+  lines as text.
 - **Formatted text fields.** `colsTipo: richtext` draws an editor with bold, italic, underline, headings,
   lists, quotes, and links. The server never keeps the HTML that it receives: it writes a new one, with a short
   list of tags and no attributes. The listing, Excel, PDF, and the history show the text without tags.

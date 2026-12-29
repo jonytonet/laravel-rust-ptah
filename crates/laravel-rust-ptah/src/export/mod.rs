@@ -251,6 +251,7 @@ pub fn cell(c: &Col, row: &Map<String, Value>) -> Cell {
     let value = row.get(&c.field).cloned().unwrap_or(Value::Null);
     match &value {
         Value::Null => Cell::Empty,
+        _ if crate::repeater::is(c) => Cell::Text(crate::repeater::text(c, &value)),
         _ if c.cents() && php::value_is_numeric(&value) => Cell::Number(php::float_of(&value) / 100.0),
         Value::Bool(b) => Cell::Text(yes_no(*b)),
         Value::Array(_) | Value::Object(_) => Cell::Text(value.to_string()),

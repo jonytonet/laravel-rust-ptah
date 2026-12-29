@@ -182,6 +182,10 @@ impl Runtime {
 
 /// `historyValue`: vazio vira `—`; a opcao do select vira o rotulo; booleano vira Sim/Nao.
 pub(crate) fn display(v: &Value, c: &Col) -> String {
+    if crate::repeater::is(c) {
+        let text = crate::repeater::text(c, v);
+        return if text.is_empty() { "—".to_owned() } else { text };
+    }
     if v.is_null() || v.as_str() == Some("") {
         return "—".to_owned();
     }
