@@ -37,7 +37,7 @@ laravel new my-app --rust
 cd my-app
 
 # 2. The crate
-cargo add laravel-rust-ptah        # or, in Cargo.toml: laravel-rust-ptah = "0.5"
+cargo add laravel-rust-ptah        # or, in Cargo.toml: laravel-rust-ptah = "0.6"
 ```
 
 3. Register the provider in `src/app.rs` (a package's commands only exist once its provider is
@@ -878,13 +878,15 @@ The Laravel for Rust 0.1.4 skeleton is React only (there is no Vue starter). `la
 - **0.4.x** — Laravel for Rust **0.7 or newer** (`laravel-rust = ">=0.7"`, with no upper limit).
   Laravel for Rust 0.3 replaced its database API, so no single version of the crate builds on both.
 - **0.5.x** — still Laravel for Rust 0.7 or newer; two people on the same record (`@ptah-ui/kit` 0.3).
+- **0.6.x** — still Laravel for Rust 0.7 or newer; tabs, comparing records, Ctrl+K, and three new field types
+  (`@ptah-ui/kit` 0.4).
 - **1.0** — when Laravel for Rust leaves beta.
 
-Depend on `laravel-rust-ptah = "0.5"` (not an exact `=0.5.0`: `ptah:upgrade-check` warns about it).
+Depend on `laravel-rust-ptah = "0.6"` (not an exact `=0.6.0`: `ptah:upgrade-check` warns about it).
 
 **From 0.3 or older**, update Laravel for Rust first:
 
-1. In `Cargo.toml`, set `laravel-rust = "0.7"` and `laravel-rust-ptah = "0.5"`, then `cargo update`.
+1. In `Cargo.toml`, set `laravel-rust = "0.7"` and `laravel-rust-ptah = "0.6"`, then `cargo update`.
 2. Follow the upgrade guide of Laravel for Rust (`docs/upgrade.md` of the `laravel-rust` crate), one
    version at a time. The change that every application meets: in `database/migrations`, including the
    files that `ptah:forge` wrote, `AnyTransaction` is now `Transaction`.
