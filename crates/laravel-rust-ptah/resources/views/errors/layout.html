@@ -41,7 +41,7 @@
             --err-on-accent: #ffffff;
         }
 
-        /* O escuro salvo (classe vinda do servidor) ou, sem opiniao salva, o do sistema. */
+        /* O escuro salvo (classe vinda do servidor); sem opiniao salva, claro, como o resto do app. */
         html.ptah-dark {
             --err-canvas: #071531;
             --err-surface: #0a1b38;
@@ -51,19 +51,6 @@
             --err-ink-faint: #74849f;
             --err-accent: #e3be6e;
             --err-on-accent: #071531;
-        }
-
-        @media (prefers-color-scheme: dark) {
-            html:not([data-ptah-mode]) {
-                --err-canvas: #071531;
-                --err-surface: #0a1b38;
-                --err-line: #1b3358;
-                --err-ink: #eaeef6;
-                --err-ink-soft: #a8b6ce;
-                --err-ink-faint: #74849f;
-                --err-accent: #e3be6e;
-                --err-on-accent: #071531;
-            }
         }
 
         * { box-sizing: border-box; }
