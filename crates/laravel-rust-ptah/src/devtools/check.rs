@@ -253,12 +253,28 @@ fn sample_text(length: Option<i32>) -> String {
 }
 
 async fn first_allowed(table: &str, c: &ColumnInfo) -> laravel::Result<Option<String>> {
+    if c.data_type == "USER-DEFINED" && crate::dialect::mysql() {
+        // `enum('a','b')`
+        return Ok(c.udt.split('\'').nth(1).map(str::to_owned));
+    }
     if c.data_type == "USER-DEFINED" {
         let udt = c.udt.clone();
         let rows = db::query!("SELECT e.enumlabel AS label FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid WHERE t.typname = {udt} ORDER BY e.enumsortorder LIMIT 1").select_as::<JsonRow>().await?;
         return Ok(rows.first().and_then(|JsonRow(r)| r.get("label")).map(scalar_text));
     }
     let (table, column) = (table.to_owned(), c.name.clone());
+    if crate::dialect::mysql() {
+        let quoted = format!("%`{column}`%");
+        let rows = db::query!(
+            "SELECT c.check_clause FROM information_schema.check_constraints c JOIN information_schema.table_constraints t \
+             ON t.constraint_schema = c.constraint_schema AND t.constraint_name = c.constraint_name \
+             WHERE t.table_schema = DATABASE() AND t.table_name = {table} AND c.check_clause LIKE {quoted} ORDER BY c.constraint_name"
+        )
+        .select_as::<(String,)>()
+        .await?;
+        // `(`status` in (_utf8mb4\'open\',...))`
+        return Ok(rows.first().and_then(|(def,)| def.replace("\\'", "'").split('\'').nth(1).map(str::to_owned)));
+    }
     let rows = db::query!(
         "SELECT pg_get_constraintdef(c.oid) AS def FROM pg_constraint c JOIN pg_class t ON t.oid = c.conrelid JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = ANY(c.conkey) WHERE c.contype = 'c' AND t.relname = {table} AND a.attname = {column}"
     )
@@ -314,10 +330,10 @@ pub(crate) async fn round_trip(table: &str, config: &Value, columns: &[ColumnInf
             values = values.set(k.as_str(), v.clone());
         }
         if has("created_at") {
-            values = values.set("created_at", db::raw!("CURRENT_TIMESTAMP"));
+            values = values.set("created_at", crate::dialect::now());
         }
         if has("updated_at") {
-            values = values.set("updated_at", db::raw!("CURRENT_TIMESTAMP"));
+            values = values.set("updated_at", crate::dialect::now());
         }
         let id = db::table(table).insert_get_id(values, "id").await?;
         if let Ok(mut s) = stage.lock() {
@@ -328,7 +344,7 @@ pub(crate) async fn round_trip(table: &str, config: &Value, columns: &[ColumnInf
             again = again.set(k.as_str(), v.clone());
         }
         if has("updated_at") {
-            again = again.set("updated_at", db::raw!("CURRENT_TIMESTAMP"));
+            again = again.set("updated_at", crate::dialect::now());
         }
         db::table(table).filter(col("id").eq(id)).update(again).await?;
         if let Ok(mut s) = stage.lock() {

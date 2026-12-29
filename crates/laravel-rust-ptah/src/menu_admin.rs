@@ -408,10 +408,10 @@ async fn save(request: &Request, mut form: Form, editing: Option<i64>) -> larave
         .set("link_order", form.link_order)
         .set("is_active", form.is_active)
         .set("updated_by", user)
-        .set("updated_at", db::raw!("CURRENT_TIMESTAMP"));
+        .set("updated_at", crate::dialect::now());
     let written = match editing {
         Some(id) => db::table(TABLE).filter(col("id").eq(id)).update(values).await.map(|_| tr("menu_item_updated", &[("text", &form.text)])),
-        None => db::table(TABLE).insert(values.set("created_by", user).set("created_at", db::raw!("CURRENT_TIMESTAMP"))).await.map(|_| tr("menu_item_created", &[("text", &form.text)])),
+        None => db::table(TABLE).insert(values.set("created_by", user).set("created_at", crate::dialect::now())).await.map(|_| tr("menu_item_created", &[("text", &form.text)])),
     };
     let messages = match written {
         Ok(text) => {
@@ -456,7 +456,7 @@ pub async fn toggle(Params(id): Params<i64>, request: Request) -> laravel::Resul
     let user = crate::permission::service::user_of(&request).await?;
     db::table(TABLE)
         .filter(col("id").eq(id))
-        .update(Values::new().set("is_active", now).set("updated_by", user).set("updated_at", db::raw!("CURRENT_TIMESTAMP")))
+        .update(Values::new().set("is_active", now).set("updated_by", user).set("updated_at", crate::dialect::now()))
         .await?;
     crate::menu::clear_cache().await?;
     let mut extra = Map::new();
@@ -475,12 +475,12 @@ pub async fn destroy(Params(id): Params<i64>, request: Request) -> laravel::Resu
         None => return Ok((StatusCode::NOT_FOUND, Json(json!({ "message": t("menu_not_found") }))).into_response()),
         Some(row) => {
             if s(&row, "type") == "menuGroup" {
-                db::table(TABLE).filter(col("parent_id").eq(id)).update(Values::new().set("parent_id", Option::<i64>::None).set("updated_at", db::raw!("CURRENT_TIMESTAMP"))).await?;
+                db::table(TABLE).filter(col("parent_id").eq(id)).update(Values::new().set("parent_id", Option::<i64>::None).set("updated_at", crate::dialect::now())).await?;
             }
             let user = crate::permission::service::user_of(&request).await?;
             let gone = db::table(TABLE)
                 .filter(col("id").eq(id))
-                .update(Values::new().set("deleted_at", db::raw!("CURRENT_TIMESTAMP")).set("deleted_by", user))
+                .update(Values::new().set("deleted_at", crate::dialect::now()).set("deleted_by", user))
                 .await;
             match gone {
                 Ok(_) => {
@@ -564,7 +564,7 @@ async fn sync_entry(entry: &Entry, parent: Option<i64>, synced: &mut Vec<i64>, c
     let existing = find_id(kind, parent, by, &key).await?;
     let id = match existing {
         Some(id) => {
-            let mut values = Values::new().set("icon", entry.icon.clone()).set("link_order", entry.order).set("is_active", true).set("updated_at", db::raw!("CURRENT_TIMESTAMP"));
+            let mut values = Values::new().set("icon", entry.icon.clone()).set("link_order", entry.order).set("is_active", true).set("updated_at", crate::dialect::now());
             if !group {
                 values = values.set("text", entry.text.clone());
             }
@@ -582,8 +582,8 @@ async fn sync_entry(entry: &Entry, parent: Option<i64>, synced: &mut Vec<i64>, c
                     .set("target", "_self")
                     .set("link_order", entry.order)
                     .set("is_active", true)
-                    .set("created_at", db::raw!("CURRENT_TIMESTAMP"))
-                    .set("updated_at", db::raw!("CURRENT_TIMESTAMP")),
+                    .set("created_at", crate::dialect::now())
+                    .set("updated_at", crate::dialect::now()),
                 "id",
             )
             .await?,
@@ -690,7 +690,7 @@ pub async fn sync(
         list_stale(console, &items, "Deactivating");
         if !items.is_empty() {
             let ids: Vec<i64> = items.iter().filter_map(|r| id_of(r, "id")).collect();
-            db::table(TABLE).filter(col("id").is_in(ids)).update(Values::new().set("is_active", false).set("updated_at", db::raw!("CURRENT_TIMESTAMP"))).await?;
+            db::table(TABLE).filter(col("id").is_in(ids)).update(Values::new().set("is_active", false).set("updated_at", crate::dialect::now())).await?;
             console.line("  Reversible: set is_active = true on an item (or use the menu editor) to bring it back.");
         }
         pruned = items.len();

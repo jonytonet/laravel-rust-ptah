@@ -339,7 +339,7 @@ pub async fn set(key: &str, value: &Value, company: i64, user: Option<i64>) -> l
         Some(id) => {
             db::table(TABLE)
                 .filter(col("id").eq(id))
-                .update(Values::new().set("value", stored).set("updated_by", db::Value::BigInteger(user)).set("updated_at", db::raw!("CURRENT_TIMESTAMP")))
+                .update(Values::new().set("value", stored).set("updated_by", db::Value::BigInteger(user)).set("updated_at", crate::dialect::now()))
                 .await?;
         }
         None => {
@@ -350,8 +350,8 @@ pub async fn set(key: &str, value: &Value, company: i64, user: Option<i64>) -> l
                         .set("company_id", company)
                         .set("value", stored)
                         .set("updated_by", db::Value::BigInteger(user))
-                        .set("created_at", db::raw!("CURRENT_TIMESTAMP"))
-                        .set("updated_at", db::raw!("CURRENT_TIMESTAMP")),
+                        .set("created_at", crate::dialect::now())
+                        .set("updated_at", crate::dialect::now()),
                 )
                 .await?;
         }

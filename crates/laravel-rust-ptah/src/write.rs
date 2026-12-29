@@ -92,10 +92,10 @@ fn scoped_values(mut values: Values, screen: &Screen, cfg: &ScreenConfig, scope:
         }
     }
     if creating && cfg.has_column("created_at") {
-        values = values.set("created_at", db::raw!("CURRENT_TIMESTAMP"));
+        values = values.set("created_at", crate::dialect::now());
     }
     if cfg.has_column("updated_at") {
-        values = values.set("updated_at", db::raw!("CURRENT_TIMESTAMP"));
+        values = values.set("updated_at", crate::dialect::now());
     }
     values
 }

@@ -159,7 +159,7 @@ pub async fn save(id: Option<i64>, data: &Map<String, Value>, api_key: Option<&s
         .set("is_active", data.get("is_active").and_then(Value::as_bool).unwrap_or(true))
         .set("is_default", is_default)
         .set("updated_by", db::Value::BigInteger(user))
-        .set("updated_at", db::raw!("CURRENT_TIMESTAMP"));
+        .set("updated_at", crate::dialect::now());
     if let Some(key) = api_key {
         values = values.set("api_key", crypt::encrypt_string(key)?);
     }
@@ -172,7 +172,7 @@ pub async fn save(id: Option<i64>, data: &Map<String, Value>, api_key: Option<&s
             if api_key.is_none() {
                 values = values.set("api_key", crypt::encrypt_string("")?);
             }
-            let values = values.set("created_by", db::Value::BigInteger(user)).set("created_at", db::raw!("CURRENT_TIMESTAMP"));
+            let values = values.set("created_by", db::Value::BigInteger(user)).set("created_at", crate::dialect::now());
             Ok(db::table(CONFIGS).insert_get_id(values, "id").await?)
         }
     }
@@ -180,7 +180,7 @@ pub async fn save(id: Option<i64>, data: &Map<String, Value>, api_key: Option<&s
 
 /// Soft delete (o `SoftDeletes` do model PHP).
 pub async fn delete(id: i64, user: Option<i64>) -> laravel::Result<bool> {
-    let n = alive().filter(col("id").eq(id)).update(Values::new().set("deleted_at", db::raw!("CURRENT_TIMESTAMP")).set("deleted_by", db::Value::BigInteger(user)).set("is_default", false)).await?;
+    let n = alive().filter(col("id").eq(id)).update(Values::new().set("deleted_at", crate::dialect::now()).set("deleted_by", db::Value::BigInteger(user)).set("is_default", false)).await?;
     Ok(n > 0)
 }
 
@@ -190,7 +190,7 @@ pub async fn set_default(id: i64) -> laravel::Result<bool> {
         return Ok(false);
     }
     db::table(CONFIGS).filter(col("is_default").eq(true) & col("id").ne(id)).update(Values::new().set("is_default", false)).await?;
-    alive().filter(col("id").eq(id)).update(Values::new().set("is_default", true).set("updated_at", db::raw!("CURRENT_TIMESTAMP"))).await?;
+    alive().filter(col("id").eq(id)).update(Values::new().set("is_default", true).set("updated_at", crate::dialect::now())).await?;
     Ok(true)
 }
 
@@ -238,10 +238,13 @@ pub async fn latest(user: i64) -> laravel::Result<Option<Conversation>> {
 /// `getUserConversations`: o painel de historico (id, titulo, "ha 2 horas").
 pub async fn list(user: i64, limit: u64) -> laravel::Result<Vec<Value>> {
     let limit = limit as i64;
-    let rows: Vec<JsonRow> = db::query!(
+    let rows: Vec<JsonRow> = (if crate::dialect::mysql() { db::query!(
+                "SELECT id, title, TIMESTAMPDIFF(SECOND, updated_at, LOCALTIMESTAMP) AS age, updated_at FROM ptah_ai_conversations \
+                WHERE user_id = {user} AND title IS NOT NULL ORDER BY created_at DESC, id DESC LIMIT {limit}"
+                ) } else { db::query!(
         "SELECT id, title, CAST(EXTRACT(EPOCH FROM (LOCALTIMESTAMP - updated_at)) AS bigint) AS age, updated_at FROM ptah_ai_conversations \
          WHERE user_id = {user} AND title IS NOT NULL ORDER BY created_at DESC, id DESC LIMIT {limit}"
-    )
+    ) })
     .select_as::<JsonRow>()
     .await?;
     let lang = crate::lang::current();
@@ -269,7 +272,7 @@ pub async fn persist(id: Option<i64>, user: i64, session: &str, title: &str, mes
         .set("messages", db::Value::json(&Value::Array(messages.to_vec())))
         .set("provider_used", provider.to_owned())
         .set("model_used", model.to_owned())
-        .set("updated_at", db::raw!("CURRENT_TIMESTAMP"));
+        .set("updated_at", crate::dialect::now());
     match id {
         Some(id) => {
             db::table(CONVERSATIONS).filter(col("id").eq(id)).update(base.set("tokens_used", tokens.max(0))).await?;
@@ -283,7 +286,7 @@ pub async fn persist(id: Option<i64>, user: i64, session: &str, title: &str, mes
                     .set("session_id", session.chars().take(64).collect::<String>())
                     .set("title", title_of(title))
                     .set("tokens_used", tokens.max(0))
-                    .set("created_at", db::raw!("CURRENT_TIMESTAMP")),
+                    .set("created_at", crate::dialect::now()),
                 "id",
             )
             .await?),
@@ -292,13 +295,13 @@ pub async fn persist(id: Option<i64>, user: i64, session: &str, title: &str, mes
 
 /// So as mensagens (a confirmacao de um cartao).
 pub async fn save_messages(id: i64, messages: &[Value]) -> laravel::Result<()> {
-    db::table(CONVERSATIONS).filter(col("id").eq(id)).update(Values::new().set("messages", db::Value::json(&Value::Array(messages.to_vec()))).set("updated_at", db::raw!("CURRENT_TIMESTAMP"))).await?;
+    db::table(CONVERSATIONS).filter(col("id").eq(id)).update(Values::new().set("messages", db::Value::json(&Value::Array(messages.to_vec()))).set("updated_at", crate::dialect::now())).await?;
     Ok(())
 }
 
 /// Os tokens do dia (o orcamento diario).
 pub async fn tokens_today(user: i64) -> laravel::Result<i64> {
-    let rows: Vec<JsonRow> = db::query!("SELECT CAST(COALESCE(SUM(tokens_used), 0) AS bigint) AS total FROM ptah_ai_conversations WHERE user_id = {user} AND CAST(updated_at AS date) = CURRENT_DATE").select_as::<JsonRow>().await?;
+    let rows: Vec<JsonRow> = (if crate::dialect::mysql() { db::query!("SELECT CAST(COALESCE(SUM(tokens_used), 0) AS signed) AS total FROM ptah_ai_conversations WHERE user_id = {user} AND CAST(updated_at AS date) = CURRENT_DATE") } else { db::query!("SELECT CAST(COALESCE(SUM(tokens_used), 0) AS bigint) AS total FROM ptah_ai_conversations WHERE user_id = {user} AND CAST(updated_at AS date) = CURRENT_DATE") }).select_as::<JsonRow>().await?;
     Ok(rows.first().and_then(|JsonRow(r)| r.get("total").and_then(Value::as_i64)).unwrap_or(0))
 }
 

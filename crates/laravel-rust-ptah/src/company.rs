@@ -399,14 +399,14 @@ async fn save_company(request: &Request, editing: Option<Map<String, Value>>) ->
         .set("tax_type", nullable(tax_type))
         .set("is_default", is_default)
         .set("is_active", is_active)
-        .set("updated_at", db::raw!("CURRENT_TIMESTAMP"));
+        .set("updated_at", crate::dialect::now());
     let message = match &editing {
         Some(row) => {
             db::table(TABLE).filter(col("id").eq(id_of(row).unwrap_or(0))).update(values).await?;
             t("company_updated")
         }
         None => {
-            let values = values.set("slug", unique_slug(&name).await?).set("created_at", db::raw!("CURRENT_TIMESTAMP"));
+            let values = values.set("slug", unique_slug(&name).await?).set("created_at", crate::dialect::now());
             db::table(TABLE).insert(values).await?;
             t("company_created")
         }
@@ -434,7 +434,7 @@ pub async fn destroy_company(Params(id): Params<i64>, request: Request) -> larav
         None => vec![toast(tr("company_delete_error", &[("message", t("record_not_found"))]), "danger")],
         Some(row) if truthy(&row, "is_default") => vec![toast(t("company_default_cannot_delete"), "danger")],
         Some(_) => {
-            db::table(TABLE).filter(col("id").eq(id)).update(Values::new().set("deleted_at", db::raw!("CURRENT_TIMESTAMP"))).await?;
+            db::table(TABLE).filter(col("id").eq(id)).update(Values::new().set("deleted_at", crate::dialect::now())).await?;
             vec![toast(t("company_deleted"), "success")]
         }
     };
@@ -466,7 +466,7 @@ pub async fn logo(Params(id): Params<i64>, request: Request) -> laravel::Result<
     }
     let disk = modules::current().logo_disk;
     let path = file.store("company-logos").disk(disk.clone()).await?;
-    db::table(TABLE).filter(col("id").eq(id)).update(Values::new().set("logo_path", path.clone()).set("updated_at", db::raw!("CURRENT_TIMESTAMP"))).await?;
+    db::table(TABLE).filter(col("id").eq(id)).update(Values::new().set("logo_path", path.clone()).set("updated_at", crate::dialect::now())).await?;
     if let Some(old) = text(&row, "logo_path").filter(|p| !p.is_empty() && !p.contains("://") && !p.starts_with('/')) {
         let _ = storage::disk(&disk)?.delete(&old).await;
     }
@@ -556,14 +556,14 @@ async fn save_department(request: &Request, editing: Option<Map<String, Value>>)
     if !errors.is_empty() {
         return Ok(admin::invalid(&errors));
     }
-    let values = Values::new().set("name", name).set("description", nullable(description)).set("is_active", is_active).set("updated_at", db::raw!("CURRENT_TIMESTAMP"));
+    let values = Values::new().set("name", name).set("description", nullable(description)).set("is_active", is_active).set("updated_at", crate::dialect::now());
     let message = match &editing {
         Some(row) => {
             db::table(DEPARTMENTS).filter(col("id").eq(id_of(row).unwrap_or(0))).update(values).await?;
             t("department_updated")
         }
         None => {
-            db::table(DEPARTMENTS).insert(values.set("created_at", db::raw!("CURRENT_TIMESTAMP"))).await?;
+            db::table(DEPARTMENTS).insert(values.set("created_at", crate::dialect::now())).await?;
             t("department_created")
         }
     };
@@ -584,7 +584,7 @@ pub async fn update_department(Params(id): Params<i64>, request: Request) -> lar
 /// `DELETE /ptah/api/admin/departments/{id}`: lixeira; os roles perdem o departamento.
 pub async fn destroy_department(Params(id): Params<i64>) -> laravel::Result<Response> {
     let messages = if find(DEPARTMENTS, id).await?.is_some() {
-        db::table(DEPARTMENTS).filter(col("id").eq(id)).update(Values::new().set("deleted_at", db::raw!("CURRENT_TIMESTAMP"))).await?;
+        db::table(DEPARTMENTS).filter(col("id").eq(id)).update(Values::new().set("deleted_at", crate::dialect::now())).await?;
         db::table("ptah_roles").filter(col("department_id").eq(id)).update(Values::new().set("department_id", db::Value::BigInteger(None))).await?;
         vec![toast(t("department_deleted"), "success")]
     } else {

@@ -13,10 +13,10 @@ part of it) to Rust, who can carry their screen configs over as they are.
 - website: [jonytonet.github.io/ptah](https://jonytonet.github.io/ptah/#rust)
 - crate: [`laravel-rust-ptah`](https://crates.io/crates/laravel-rust-ptah) (library name `ptah`)
 - front end: [`@ptah-ui/kit`](https://www.npmjs.com/package/@ptah-ui/kit) on npm (React 19 or Vue 3.5) — the same package ptah PHP's React/Vue stacks are built from
-- database: **PostgreSQL** (the `postgres` feature, on by default)
+- database: **PostgreSQL** (the `postgres` feature, on by default) or **MySQL 8** (the `mysql` feature)
 - docs of the PHP package (the screen config reference): [jonytonet/ptah/docs](https://github.com/jonytonet/ptah/tree/main/docs)
 
-> **Status: beta (0.4.x).** Laravel for Rust itself is in beta (0.7); this crate follows it. The
+> **Status: beta (0.x).** Laravel for Rust itself is in beta (0.7); this crate follows it. The
 > API of the crate can change in a minor release (see [Versioning](#versioning)). The screen config
 > and the HTTP contract are the PHP package's, and they are the stable part. Apps still on Laravel for
 > Rust 0.1.x use `laravel-rust-ptah = "0.1"`.
@@ -26,7 +26,8 @@ part of it) to Rust, who can carry their screen configs over as they are.
 - Rust **1.99** or newer (edition 2024; `rust-version = "1.99"`)
 - Laravel for Rust **0.7 or newer** (tested with 0.7.0) and its CLI (`laravel`). For an older one,
   update it first (see [Versioning](#versioning))
-- PostgreSQL (column metadata is read from `information_schema`, schema `public`)
+- PostgreSQL (column metadata is read from `information_schema`, schema `public`), or MySQL 8.0 or newer
+  (see [MySQL](#mysql))
 - Node.js + npm for the front end (Vite, Inertia; React 19 or Vue 3.5)
 
 ## From zero to a CRUD screen
@@ -37,7 +38,7 @@ laravel new my-app --rust
 cd my-app
 
 # 2. The crate
-cargo add laravel-rust-ptah        # or, in Cargo.toml: laravel-rust-ptah = "0.7"
+cargo add laravel-rust-ptah        # or, in Cargo.toml: laravel-rust-ptah = "0.8"
 ```
 
 3. Register the provider in `src/app.rs` (a package's commands only exist once its provider is
@@ -833,6 +834,32 @@ The Laravel for Rust 0.1.4 skeleton is React only (there is no Vue starter). `la
 | `PTAH_AI_REQUEST_TIMEOUT` | `30` | Seconds to wait for the provider (also reads PHP's `PRISM_REQUEST_TIMEOUT`) |
 | `PTAH_AI_FAKE_PROVIDER` | `false` | Offer the `fake` provider (no key, no network) |
 
+## MySQL
+
+Turn on the feature of the crate and of the framework, and point `DATABASE_URL` at the database. The migrations,
+the screens, and the commands are the same.
+
+```toml
+laravel-rust = { version = "0.7", features = ["database-mysql"] }
+laravel-rust-ptah = { version = "0.8", default-features = false, features = ["mysql"] }
+```
+
+```ini
+DATABASE_URL=mysql://user:password@127.0.0.1:3306/shop
+```
+
+What the database itself does differently:
+
+- The search and the filters ignore accents as well as case (`manha` finds `manhã`), with the usual
+  `utf8mb4_unicode_ci` collation. On PostgreSQL only case is ignored.
+- Empty values come first in an ascending order. On PostgreSQL they come last.
+- `tinyint(1)` is a boolean. Any other `tinyint` that holds 0 or 1 is read as one too: use `smallint` for a
+  small number.
+- The SQL that you write yourself, in hooks, tools, and lookups, is sent as it is: write it for MySQL.
+
+An application can have both features on; the default connection decides. MariaDB is not supported yet, nor is
+SQLite.
+
 ## Security
 
 - The client names a **screen**, never a table; only config columns that exist in the table become
@@ -853,7 +880,7 @@ The Laravel for Rust 0.1.4 skeleton is React only (there is no Vue starter). `la
 
 ## Known limitations (vs. ptah PHP)
 
-- PostgreSQL only (no MySQL/SQLite yet); no Bootstrap CSS option; React and Vue only (no Blade/Livewire).
+- PostgreSQL and MySQL only (no MariaDB/SQLite yet); no Bootstrap CSS option; React and Vue only (no Blade/Livewire).
 - Listing: preferences need a logged-in user.
 - Form: hooks named in the config (`@Class::method`) — use `Screen::hooks`.
 - Queued export: the worker cannot call the app's `Gate` (it needs the request); it checks the screen
@@ -888,13 +915,15 @@ The Laravel for Rust 0.1.4 skeleton is React only (there is no Vue starter). `la
 - **0.5.x** — still Laravel for Rust 0.7 or newer; two people on the same record (`@ptah-ui/kit` 0.3).
 - **0.6.x** — still Laravel for Rust 0.7 or newer; tabs, comparing records, Ctrl+K, and three new field types
   (`@ptah-ui/kit` 0.4).
+- **0.7.x** — still Laravel for Rust 0.7 or newer; entering as another user (`@ptah-ui/kit` 0.5).
+- **0.8.x** — still Laravel for Rust 0.7 or newer; MySQL.
 - **1.0** — when Laravel for Rust leaves beta.
 
-Depend on `laravel-rust-ptah = "0.7"` (not an exact `=0.7.0`: `ptah:upgrade-check` warns about it).
+Depend on `laravel-rust-ptah = "0.8"` (not an exact `=0.8.0`: `ptah:upgrade-check` warns about it).
 
 **From 0.3 or older**, update Laravel for Rust first:
 
-1. In `Cargo.toml`, set `laravel-rust = "0.7"` and `laravel-rust-ptah = "0.7"`, then `cargo update`.
+1. In `Cargo.toml`, set `laravel-rust = "0.7"` and `laravel-rust-ptah = "0.8"`, then `cargo update`.
 2. Follow the upgrade guide of Laravel for Rust (`docs/upgrade.md` of the `laravel-rust` crate), one
    version at a time. The change that every application meets: in `database/migrations`, including the
    files that `ptah:forge` wrote, `AnyTransaction` is now `Transaction`.

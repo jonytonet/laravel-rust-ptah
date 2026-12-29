@@ -7,11 +7,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 **Versioning policy.** 0.1.x: bug fixes and parity fixes with ptah PHP. 0.2.0: new features that
 change the crate's API, a breaking change, or the move to Laravel for Rust 0.2. 0.3.0: a new provider
-API (`action_visibility`), still on Laravel for Rust 0.2. 0.4.0: Laravel for Rust 0.7 or newer. 0.5.0 to 0.7.0: new
+API (`action_visibility`), still on Laravel for Rust 0.2. 0.4.0: Laravel for Rust 0.7 or newer. 0.5.0 to 0.8.0: new
 features. 1.0: when Laravel for
 Rust leaves beta.
 
 ## [Unreleased]
+
+## [0.8.0] - 2026-12-29
+
+### Added
+
+- **MySQL 8.0 or newer**, with the feature `mysql`. The migrations, the screens, the modules, the generators, and
+  the developer tools work on both databases. On PostgreSQL the SQL is the same as before, and `postgres` is still
+  the default feature. The README lists what MySQL does differently, such as a search that also ignores accents, and
+  empty values first in an ascending order. MariaDB and SQLite are not supported yet.
 
 ## [0.7.0] - 2026-12-29
 

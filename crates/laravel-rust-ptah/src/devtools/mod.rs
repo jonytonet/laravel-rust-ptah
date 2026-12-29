@@ -55,6 +55,21 @@ pub(crate) async fn table_columns(table: &str) -> laravel::Result<Vec<ColumnInfo
     if !crate::catalog::is_plain(table) {
         return Ok(Vec::new());
     }
+    if crate::dialect::mysql() {
+        return Ok(crate::dialect::describe(table)
+            .await?
+            .into_iter()
+            .map(|c| ColumnInfo {
+                name: c.name,
+                data_type: c.data_type,
+                udt: c.native,
+                nullable: c.nullable,
+                default: c.default.filter(|d| !d.trim().is_empty()),
+                auto_increment: c.auto_increment,
+                length: c.length.and_then(|n| i32::try_from(n).ok()),
+            })
+            .collect());
+    }
     let rows: Vec<(String, String, String, String, Option<String>, String, Option<i32>)> = db::table("information_schema.columns")
         .select(["column_name", "data_type", "udt_name", "is_nullable", "column_default", "is_identity", "character_maximum_length"])
         .filter(col("table_schema").eq("public") & col("table_name").eq(table.to_owned()))
@@ -76,6 +91,14 @@ pub(crate) async fn foreign_keys(table: &str) -> laravel::Result<Vec<(String, St
         return Ok(Vec::new());
     }
     let table = table.to_owned();
+    if crate::dialect::mysql() {
+        return db::query!(
+            "SELECT column_name, referenced_table_name, referenced_column_name FROM information_schema.key_column_usage \
+             WHERE table_schema = DATABASE() AND table_name = {table} AND referenced_table_name IS NOT NULL ORDER BY ordinal_position"
+        )
+        .select_as::<(String, String, String)>()
+        .await;
+    }
     let rows = db::query!(
         "SELECT kcu.column_name AS column_name, ccu.table_name AS ref_table, ccu.column_name AS ref_column
          FROM information_schema.table_constraints tc

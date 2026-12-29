@@ -45,8 +45,8 @@ pub async fn save(user: Option<&Value>, key: &str, value: Value) -> laravel::Res
         .set("key", key.to_owned())
         .set("value", db::Value::json(value))
         .set("group", "crud")
-        .set("created_at", db::raw!("CURRENT_TIMESTAMP"))
-        .set("updated_at", db::raw!("CURRENT_TIMESTAMP"));
+        .set("created_at", crate::dialect::now())
+        .set("updated_at", crate::dialect::now());
     db::table("user_preferences").upsert(row, ["user_id", "key"], ["value", "group", "updated_at"]).await?;
     Ok(())
 }

@@ -6,6 +6,7 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
         return Ok(());
     }
 
+    let driver = tx.driver();
     tx.schema()
         .create("ptah_companies", |table| {
             table.id();
@@ -17,8 +18,8 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
             table.string("phone").length(30).nullable();
             table.string("tax_id").length(50).nullable();
             table.string("tax_type").length(20).nullable();
-            table.json("address").nullable();
-            table.json("settings").nullable();
+            crate::dialect::ordered_json(table, driver, "address").nullable();
+            crate::dialect::ordered_json(table, driver, "settings").nullable();
             table.boolean("is_default").default(false).index();
             table.boolean("is_active").default(true).index();
             table.big_integer("created_by").nullable();

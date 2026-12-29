@@ -327,13 +327,13 @@ pub async fn push(user: i64, data: &Notification) -> laravel::Result<Option<i64>
     };
     let id = match existing.and_then(|JsonRow(r)| r.get("id").and_then(Value::as_i64)) {
         Some(id) => {
-            db::table(TABLE).filter(col("id").eq(id)).update(values_of(&data).set("updated_at", db::raw!("CURRENT_TIMESTAMP"))).await?;
+            db::table(TABLE).filter(col("id").eq(id)).update(values_of(&data).set("updated_at", crate::dialect::now())).await?;
             id
         }
         None => {
             db::table(TABLE)
                 .insert_get_id(
-                    values_of(&data).set("user_id", user).set("created_at", db::raw!("CURRENT_TIMESTAMP")).set("updated_at", db::raw!("CURRENT_TIMESTAMP")),
+                    values_of(&data).set("user_id", user).set("created_at", crate::dialect::now()).set("updated_at", crate::dialect::now()),
                     "id",
                 )
                 .await?
@@ -482,20 +482,30 @@ pub async fn list(user: i64, company: Option<i64>, limit: i64) -> laravel::Resul
     }
     let limit = limit.max(0);
     let rows = match company {
-        Some(company) => db::query!(
+        Some(company) => (if crate::dialect::mysql() { db::query!(
+                "SELECT id, type, category, title, body, icon, url, action_label, read_at, created_at, \
+                TIMESTAMPDIFF(SECOND, created_at, LOCALTIMESTAMP) AS age FROM ptah_notifications \
+                WHERE user_id = {user} AND (company_id = {company} OR company_id IS NULL) AND dismissed_at IS NULL \
+                ORDER BY created_at DESC, id DESC LIMIT {limit}"
+                ) } else { db::query!(
             "SELECT id, type, category, title, body, icon, url, action_label, read_at, created_at, \
              CAST(EXTRACT(EPOCH FROM (LOCALTIMESTAMP - created_at)) AS bigint) AS age FROM ptah_notifications \
              WHERE user_id = {user} AND (company_id = {company} OR company_id IS NULL) AND dismissed_at IS NULL \
              ORDER BY created_at DESC, id DESC LIMIT {limit}"
-        )
+        ) })
         .select_as::<JsonRow>()
         .await?,
-        None => db::query!(
+        None => (if crate::dialect::mysql() { db::query!(
+                "SELECT id, type, category, title, body, icon, url, action_label, read_at, created_at, \
+                TIMESTAMPDIFF(SECOND, created_at, LOCALTIMESTAMP) AS age FROM ptah_notifications \
+                WHERE user_id = {user} AND company_id IS NULL AND dismissed_at IS NULL \
+                ORDER BY created_at DESC, id DESC LIMIT {limit}"
+                ) } else { db::query!(
             "SELECT id, type, category, title, body, icon, url, action_label, read_at, created_at, \
              CAST(EXTRACT(EPOCH FROM (LOCALTIMESTAMP - created_at)) AS bigint) AS age FROM ptah_notifications \
              WHERE user_id = {user} AND company_id IS NULL AND dismissed_at IS NULL \
              ORDER BY created_at DESC, id DESC LIMIT {limit}"
-        )
+        ) })
         .select_as::<JsonRow>()
         .await?,
     };
@@ -507,7 +517,7 @@ pub async fn mark_read(id: i64, user: i64) -> laravel::Result<bool> {
     if !table_exists().await {
         return Ok(false);
     }
-    let changed = db::table(TABLE).filter(col("id").eq(id) & col("user_id").eq(user)).update(Values::new().set("read_at", db::raw!("CURRENT_TIMESTAMP"))).await?;
+    let changed = db::table(TABLE).filter(col("id").eq(id) & col("user_id").eq(user)).update(Values::new().set("read_at", crate::dialect::now())).await?;
     Ok(changed > 0)
 }
 
@@ -534,7 +544,7 @@ pub async fn dismiss(id: i64, user: i64) -> laravel::Result<bool> {
     if !table_exists().await {
         return Ok(false);
     }
-    let changed = db::table(TABLE).filter(col("id").eq(id) & col("user_id").eq(user)).update(Values::new().set("dismissed_at", db::raw!("CURRENT_TIMESTAMP"))).await?;
+    let changed = db::table(TABLE).filter(col("id").eq(id) & col("user_id").eq(user)).update(Values::new().set("dismissed_at", crate::dialect::now())).await?;
     Ok(changed > 0)
 }
 
@@ -547,7 +557,7 @@ pub async fn purge_read(days: Option<i64>, chunk: i64, dry_run: bool) -> laravel
     let days = days.unwrap_or_else(|| current().retention_days).max(0);
     let interval = format!("{days} days");
     if dry_run {
-        let count = db::query!("SELECT COUNT(*) FROM ptah_notifications WHERE read_at IS NOT NULL AND read_at < LOCALTIMESTAMP - CAST({interval} AS interval)")
+        let count = (if crate::dialect::mysql() { db::query!("SELECT COUNT(*) FROM ptah_notifications WHERE read_at IS NOT NULL AND read_at < LOCALTIMESTAMP - INTERVAL {days} DAY") } else { db::query!("SELECT COUNT(*) FROM ptah_notifications WHERE read_at IS NOT NULL AND read_at < LOCALTIMESTAMP - CAST({interval} AS interval)") })
             .scalar::<i64>()
             .await?
             .unwrap_or(0);
@@ -556,9 +566,11 @@ pub async fn purge_read(days: Option<i64>, chunk: i64, dry_run: bool) -> laravel
     let chunk = chunk.max(1);
     let mut deleted = 0;
     loop {
-        let removed = db::query!(
+        let removed = (if crate::dialect::mysql() { db::query!(
+                "DELETE FROM ptah_notifications WHERE id IN (SELECT id FROM (SELECT id FROM ptah_notifications WHERE read_at IS NOT NULL AND read_at < LOCALTIMESTAMP - INTERVAL {days} DAY ORDER BY id LIMIT {chunk}) AS oldest)"
+                ) } else { db::query!(
             "DELETE FROM ptah_notifications WHERE id IN (SELECT id FROM ptah_notifications WHERE read_at IS NOT NULL AND read_at < LOCALTIMESTAMP - CAST({interval} AS interval) ORDER BY id LIMIT {chunk})"
-        )
+        ) })
         .delete()
         .await?;
         deleted += removed;

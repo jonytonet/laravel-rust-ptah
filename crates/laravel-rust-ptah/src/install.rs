@@ -527,7 +527,7 @@ fn install_migration(console: &mut Console, suffix: &str, code: &str) -> laravel
 /// `laravel ptah:history:install`: the `ptah_record_history` migration in the app (idempotent).
 #[command("ptah:history:install")]
 pub async fn history_install(console: &mut Console) -> laravel::Result<u8> {
-    if !install_migration(console, "_create_ptah_record_history_table.rs", crate::history::MIGRATION)? {
+    if !install_migration(console, "_create_ptah_record_history_table.rs", &crate::history::migration())? {
         return Ok(1);
     }
     console.line("");

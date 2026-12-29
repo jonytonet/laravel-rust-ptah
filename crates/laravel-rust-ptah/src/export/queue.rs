@@ -103,8 +103,8 @@ pub(crate) async fn maybe_queue(crud: &mut Runtime, format: &str, request: &Requ
                 .set("format", format.to_owned())
                 .set("status", "queued")
                 .set("payload", db::Value::json(&payload))
-                .set("created_at", db::raw!("CURRENT_TIMESTAMP"))
-                .set("updated_at", db::raw!("CURRENT_TIMESTAMP")),
+                .set("created_at", crate::dialect::now())
+                .set("updated_at", crate::dialect::now()),
             "id",
         )
         .await?;
@@ -142,7 +142,7 @@ fn failure_text(error: &laravel::Error, debug: bool) -> String {
 async fn mark_failed(id: i64, message: &str) -> laravel::Result<()> {
     db::table(TABLE)
         .filter(col("id").eq(id))
-        .update(Values::new().set("status", "failed").set("error", message.to_owned()).set("updated_at", db::raw!("CURRENT_TIMESTAMP")))
+        .update(Values::new().set("status", "failed").set("error", message.to_owned()).set("updated_at", crate::dialect::now()))
         .await?;
     Ok(())
 }
@@ -177,7 +177,7 @@ async fn generate(id: i64) -> laravel::Result<()> {
         return mark_failed(id, &crate::lang::tr("export_failed_disabled", &[("screen", &key)])).await;
     }
     crud.trashed = payload["trashed"] == json!(true) && crud.cfg.allows("restore");
-    db::table(TABLE).filter(col("id").eq(id)).update(Values::new().set("status", "processing").set("updated_at", db::raw!("CURRENT_TIMESTAMP"))).await?;
+    db::table(TABLE).filter(col("id").eq(id)).update(Values::new().set("status", "processing").set("updated_at", crate::dialect::now())).await?;
 
     let Some((extension, bytes, rows)) = super::build_file(&mut crud, &payload).await? else {
         return mark_failed(id, crate::lang::t("export_failed_no_columns")).await;
@@ -205,7 +205,7 @@ async fn generate(id: i64) -> laravel::Result<()> {
                 .set("file_path", path)
                 .set("rows", i64::try_from(rows).unwrap_or(i64::MAX))
                 .set("expires_at", db::Value::Timestamp(Some(expires)))
-                .set("updated_at", db::raw!("CURRENT_TIMESTAMP")),
+                .set("updated_at", crate::dialect::now()),
         )
         .await?;
     Ok(())

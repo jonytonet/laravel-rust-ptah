@@ -48,12 +48,14 @@ impl Catalog {
             return Ok(None);
         }
         if !self.tables.contains_key(table) {
-            let found: Vec<(String, String)> = db::table("information_schema.columns")
+            let found: Vec<(String, String)> = if crate::dialect::mysql() {
+                crate::dialect::describe(table).await?.into_iter().map(|c| (c.name, c.data_type)).collect()
+            } else { db::table("information_schema.columns")
                 .select(["column_name", "data_type"])
                 .filter(col("table_schema").eq("public") & col("table_name").eq(table.to_owned()))
                 .order_by(col("ordinal_position").asc())
                 .get::<(String, String)>()
-                .await?;
+                .await? };
             self.tables.insert(table.to_owned(), (!found.is_empty()).then_some(found));
         }
         Ok(self.tables.get(table).and_then(|t| t.as_deref()))

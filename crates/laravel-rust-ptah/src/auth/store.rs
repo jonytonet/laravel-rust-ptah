@@ -88,7 +88,7 @@ impl UserRef {
     /// Grava colunas da linha (e `updated_at`, se a tabela tiver), como o `forceFill()->save()`.
     pub async fn update(&self, mut values: Values, row: &Map<String, Value>) -> laravel::Result<()> {
         if row.contains_key("updated_at") {
-            values = values.set("updated_at", db::raw!("CURRENT_TIMESTAMP"));
+            values = values.set("updated_at", crate::dialect::now());
         }
         let (table, key) = users();
         db::table(table).filter(col(key).eq(db_key(&self.id))).update(values).await?;
@@ -154,7 +154,7 @@ pub async fn enable_totp(user: &UserRef, row: &Map<String, Value>, secret: &str,
     let values = Values::new()
         .set("two_factor_secret", encrypt(secret)?)
         .set("two_factor_type", "totp")
-        .set("two_factor_confirmed_at", db::raw!("CURRENT_TIMESTAMP"))
+        .set("two_factor_confirmed_at", crate::dialect::now())
         .set("two_factor_recovery_codes", encrypt(&serde_json::to_string(list)?)?);
     user.update(values, row).await
 }
@@ -198,7 +198,7 @@ pub async fn send_email_code(user: &UserRef, row: &Map<String, Value>) -> larave
         return Err(error);
     }
     if two_factor_type(row).is_none() {
-        let values = Values::new().set("two_factor_type", "email").set("two_factor_confirmed_at", db::raw!("CURRENT_TIMESTAMP"));
+        let values = Values::new().set("two_factor_type", "email").set("two_factor_confirmed_at", crate::dialect::now());
         user.update(values, row).await?;
     }
     Ok(())
@@ -253,8 +253,8 @@ pub async fn save_theme(user: &UserRef, theme: &Map<String, Value>) -> laravel::
         .set("key", "theme")
         .set("value", db::Value::json(json!(theme)))
         .set("group", "appearance")
-        .set("created_at", db::raw!("CURRENT_TIMESTAMP"))
-        .set("updated_at", db::raw!("CURRENT_TIMESTAMP"));
+        .set("created_at", crate::dialect::now())
+        .set("updated_at", crate::dialect::now());
     db::table("user_preferences").upsert(row, ["user_id", "key"], ["value", "group", "updated_at"]).await?;
     Ok(())
 }

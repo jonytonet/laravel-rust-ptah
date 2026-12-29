@@ -232,12 +232,15 @@ const TEXT_TYPES: [&str; 4] = ["text", "character varying", "character", "citext
 const AUTOMATIC: [&str; 7] = ["id", "created_at", "updated_at", "deleted_at", "created_by", "updated_by", "deleted_by"];
 
 pub async fn load(screen: &Screen) -> laravel::Result<Option<ScreenConfig>> {
-    let described: Vec<(String, String, String, Option<String>)> = db::table("information_schema.columns")
+    let described: Vec<(String, String, String, Option<String>)> = if crate::dialect::mysql() {
+        let yes = |yes: bool| if yes { "YES" } else { "NO" }.to_owned();
+        crate::dialect::describe(&screen.table).await?.into_iter().map(|c| (c.name, c.data_type, yes(c.nullable), c.default)).collect()
+    } else { db::table("information_schema.columns")
         .select(["column_name", "data_type", "is_nullable", "column_default"])
         .filter(col("table_schema").eq("public") & col("table_name").eq(screen.table.clone()))
         .order_by(col("ordinal_position").asc())
         .get::<(String, String, String, Option<String>)>()
-        .await?;
+        .await? };
     let default_values: Vec<(String, String)> = described
         .iter()
         .filter_map(|(n, _, _, d)| d.as_deref().filter(|d| !d.trim().is_empty()).map(|d| (n.clone(), d.to_owned())))

@@ -2018,7 +2018,7 @@ impl Runtime {
                     };
                     let query = db::table(table.as_str()).filter(by_id);
                     let done = if !force && soft {
-                        query.filter(col("deleted_at").is_null()).update(Values::new().set("deleted_at", db::raw!("CURRENT_TIMESTAMP"))).await?
+                        query.filter(col("deleted_at").is_null()).update(Values::new().set("deleted_at", crate::dialect::now())).await?
                     } else if soft {
                         // Definitiva so do que ja esta na lixeira (1.41.10).
                         query.filter(col("deleted_at").is_not_null()).delete().await?

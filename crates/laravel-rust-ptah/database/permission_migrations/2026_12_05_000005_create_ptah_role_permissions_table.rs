@@ -6,6 +6,7 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
         return Ok(());
     }
 
+    let driver = tx.driver();
     tx.schema()
         .create("ptah_role_permissions", |table| {
             table.id();
@@ -15,7 +16,7 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
             table.boolean("can_read").default(true);
             table.boolean("can_update").default(false);
             table.boolean("can_delete").default(false);
-            table.json("extra").nullable();
+            crate::dialect::ordered_json(table, driver, "extra").nullable();
             table.big_integer("created_by").nullable();
             table.big_integer("updated_by").nullable();
             table.big_integer("deleted_by").nullable().index();

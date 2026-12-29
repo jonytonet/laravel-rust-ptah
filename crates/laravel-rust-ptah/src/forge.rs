@@ -306,8 +306,8 @@ pub async fn forge(
                     .set("model", table.clone())
                     .set("route", "")
                     .set("config", Db::json(config))
-                    .set("created_at", db::raw!("CURRENT_TIMESTAMP"))
-                    .set("updated_at", db::raw!("CURRENT_TIMESTAMP")),
+                    .set("created_at", crate::dialect::now())
+                    .set("updated_at", crate::dialect::now()),
             )
             .await?;
         console.info(format!("Config of the screen `{table}` saved in crud_configs."));
@@ -341,12 +341,23 @@ async fn db_fields(table: &str) -> laravel::Result<(Vec<Field>, bool)> {
         numeric_precision: Option<i32>,
         numeric_scale: Option<i32>,
     }
-    let columns: Vec<Column> = db::table("information_schema.columns")
+    let columns: Vec<Column> = if crate::dialect::mysql() {
+        let size = |n: Option<i64>| n.and_then(|n| i32::try_from(n).ok());
+        crate::dialect::describe(table).await?.into_iter().map(|c| Column {
+            column_name: c.name,
+            data_type: c.data_type,
+            is_nullable: if c.nullable { "YES" } else { "NO" }.into(),
+            column_default: c.default,
+            character_maximum_length: size(c.length),
+            numeric_precision: size(c.precision),
+            numeric_scale: size(c.scale),
+        }).collect()
+    } else { db::table("information_schema.columns")
         .select(["column_name", "data_type", "is_nullable", "column_default", "character_maximum_length", "numeric_precision", "numeric_scale"])
         .filter(col("table_schema").eq("public") & col("table_name").eq(table.to_owned()))
         .order_by(col("ordinal_position").asc())
         .get::<Column>()
-        .await?;
+        .await? };
     let soft = columns.iter().any(|c| c.column_name == "deleted_at");
     let fields = columns
         .into_iter()

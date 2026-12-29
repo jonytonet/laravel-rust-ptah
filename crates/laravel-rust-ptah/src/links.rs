@@ -229,7 +229,7 @@ pub(crate) async fn save(cfg: &ScreenConfig, id: &Value, record: &Map<String, Va
             let Some(related) = filters::bind(&pivot.related_kind, v) else { continue };
             let mut row = Values::new().set(pivot.foreign.as_str(), owner.clone()).set(pivot.related.as_str(), related);
             for stamp in &pivot.stamps {
-                row = row.set(*stamp, db::raw!("CURRENT_TIMESTAMP"));
+                row = row.set(*stamp, crate::dialect::now());
             }
             db::table(pivot.table.as_str()).insert(row).await?;
         }

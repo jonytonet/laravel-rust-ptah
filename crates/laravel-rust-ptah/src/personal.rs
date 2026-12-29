@@ -343,8 +343,8 @@ pub async fn save(user: &Value, raw: &Value, tree: &[Value]) -> laravel::Result<
             .set("key", PREFERENCE)
             .set("value", db::Value::json(layer.to_json()))
             .set("group", "menu")
-            .set("created_at", db::raw!("CURRENT_TIMESTAMP"))
-            .set("updated_at", db::raw!("CURRENT_TIMESTAMP"));
+            .set("created_at", crate::dialect::now())
+            .set("updated_at", crate::dialect::now());
         db::table("user_preferences").upsert(row, ["user_id", "key"], ["value", "group", "updated_at"]).await?;
     }
     cache::forget(&cache_key(user)).await?;

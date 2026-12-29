@@ -746,10 +746,10 @@ async fn save(screen: &Screen, cfg: &ScreenConfig, request: &Request, current: O
             }
         }
         if !editing && cfg.has_column("created_at") {
-            values = values.set("created_at", db::raw!("CURRENT_TIMESTAMP"));
+            values = values.set("created_at", crate::dialect::now());
         }
         if cfg.has_column("updated_at") {
-            values = values.set("updated_at", db::raw!("CURRENT_TIMESTAMP"));
+            values = values.set("updated_at", crate::dialect::now());
         }
         values
     };
@@ -951,7 +951,7 @@ pub async fn destroy(Params((key, id)): Params<(String, String)>, request: Reque
     let query = scoped(db::table(screen.table.as_str()).filter(col("id").eq(key_db)), &screen, &cfg, scope.as_ref());
 
     let soft = cfg.soft_deletes();
-    let done = if soft { query.update(Values::new().set("deleted_at", db::raw!("CURRENT_TIMESTAMP"))).await } else { query.delete().await };
+    let done = if soft { query.update(Values::new().set("deleted_at", crate::dialect::now())).await } else { query.delete().await };
     // O banco recusou (uma FK, por exemplo): 422 com o motivo, como o `destroy` do PHP; fora do
     // debug sem SQL nem valores (PHP 1.67.3). Antes saia um 500.
     if let Err(error) = done {

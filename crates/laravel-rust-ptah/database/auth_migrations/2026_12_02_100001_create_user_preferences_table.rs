@@ -7,12 +7,13 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
         return Ok(());
     }
 
+    let driver = tx.driver();
     tx.schema()
         .create("user_preferences", |table| {
             table.id();
             table.foreign_id("user_id").constrained().cascade_on_delete();
             table.string("key");
-            table.json("value").nullable();
+            crate::dialect::ordered_json(table, driver, "value").nullable();
             table.string("group").default("general");
             table.timestamps();
             table.unique(["user_id", "key"]);

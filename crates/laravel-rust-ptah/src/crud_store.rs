@@ -745,7 +745,7 @@ pub async fn write(model: &str, config: &Value, route: &str) -> laravel::Result<
     if db::table("crud_configs").filter(filter.clone()).exists().await? {
         db::table("crud_configs")
             .filter(filter)
-            .update(db::Values::new().set("config", Db::json(config.clone())).set("updated_at", db::raw!("CURRENT_TIMESTAMP")))
+            .update(db::Values::new().set("config", Db::json(config.clone())).set("updated_at", crate::dialect::now()))
             .await?;
     } else {
         db::table("crud_configs")
@@ -754,8 +754,8 @@ pub async fn write(model: &str, config: &Value, route: &str) -> laravel::Result<
                     .set("model", model.to_owned())
                     .set("route", route.to_owned())
                     .set("config", Db::json(config.clone()))
-                    .set("created_at", db::raw!("CURRENT_TIMESTAMP"))
-                    .set("updated_at", db::raw!("CURRENT_TIMESTAMP")),
+                    .set("created_at", crate::dialect::now())
+                    .set("updated_at", crate::dialect::now()),
             )
             .await?;
     }
@@ -774,7 +774,7 @@ pub async fn save(model: &str, config: &Value, route: &str) -> laravel::Result<R
 
 /// Muda a chave (`model`) de uma linha (o `--fix` do doctor).
 pub async fn rename(id: i64, model: &str) -> laravel::Result<()> {
-    db::table("crud_configs").filter(col("id").eq(id)).update(db::Values::new().set("model", model.to_owned()).set("updated_at", db::raw!("CURRENT_TIMESTAMP"))).await?;
+    db::table("crud_configs").filter(col("id").eq(id)).update(db::Values::new().set("model", model.to_owned()).set("updated_at", crate::dialect::now())).await?;
     request_memo::forget(MEMO).await;
     Ok(())
 }
@@ -782,7 +782,7 @@ pub async fn rename(id: i64, model: &str) -> laravel::Result<()> {
 /// Grava a config de uma linha pelo id, sem validar (o `--fix` do doctor).
 pub async fn write_id(id: i64, config: &Value) -> laravel::Result<()> {
     let config = &keep_select_order(config);
-    db::table("crud_configs").filter(col("id").eq(id)).update(db::Values::new().set("config", Db::json(config.clone())).set("updated_at", db::raw!("CURRENT_TIMESTAMP"))).await?;
+    db::table("crud_configs").filter(col("id").eq(id)).update(db::Values::new().set("config", Db::json(config.clone())).set("updated_at", crate::dialect::now())).await?;
     request_memo::forget(MEMO).await;
     Ok(())
 }

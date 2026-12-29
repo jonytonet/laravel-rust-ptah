@@ -24,7 +24,8 @@ fn id_of(row: &Map<String, Value>) -> Option<i64> {
 }
 
 fn truthy(row: &Map<String, Value>, key: &str) -> bool {
-    matches!(row.get(key), Some(Value::Bool(true)))
+    // Um `COALESCE(..., false)` do MySQL vem como numero.
+    crate::config::truthy_filter(row.get(key))
 }
 
 fn s(row: &Map<String, Value>, key: &str) -> String {
@@ -158,14 +159,14 @@ async fn save_role(request: &Request, editing: Option<Map<String, Value>>) -> la
         .set("department_id", db::Value::BigInteger(department))
         .set("is_master", is_master)
         .set("is_active", is_active)
-        .set("updated_at", db::raw!("CURRENT_TIMESTAMP"));
+        .set("updated_at", crate::dialect::now());
     let message = match &editing {
         Some(r) => {
             db::table("ptah_roles").filter(col("id").eq(id_of(r).unwrap_or(0))).update(values).await?;
             t("acl_role_updated")
         }
         None => {
-            db::table("ptah_roles").insert(values.set("created_at", db::raw!("CURRENT_TIMESTAMP"))).await?;
+            db::table("ptah_roles").insert(values.set("created_at", crate::dialect::now())).await?;
             t("acl_role_created")
         }
     };
@@ -190,7 +191,7 @@ pub async fn destroy_role(Params(id): Params<i64>) -> laravel::Result<Response> 
     if truthy(&r, "is_master") {
         return Ok(refusal(t("role_master_cannot_delete")));
     }
-    db::table("ptah_roles").filter(col("id").eq(id)).update(Values::new().set("deleted_at", db::raw!("CURRENT_TIMESTAMP"))).await?;
+    db::table("ptah_roles").filter(col("id").eq(id)).update(Values::new().set("deleted_at", crate::dialect::now())).await?;
     service::bump_global().await;
     Ok(admin::outcome(vec![toast(t("acl_role_deleted"), "success")], Map::new(), Map::new(), true))
 }
@@ -274,7 +275,7 @@ pub async fn save_permissions(Params(id): Params<i64>, request: Request) -> lara
     let keep: Vec<i64> = bindings.iter().map(|(o, _)| *o).collect();
     db::table("ptah_role_permissions")
         .filter(col("role_id").eq(id) & col("deleted_at").is_null() & col("page_object_id").is_not_in(&keep))
-        .update(Values::new().set("deleted_at", db::raw!("CURRENT_TIMESTAMP")))
+        .update(Values::new().set("deleted_at", crate::dialect::now()))
         .await?;
     for (object, flags) in bindings {
         bind(id, object, flags).await?;
@@ -374,14 +375,14 @@ async fn save_page(request: &Request, editing: Option<i64>) -> laravel::Result<R
         .set("icon", nullable(icon))
         .set("is_active", is_active)
         .set("sort_order", order)
-        .set("updated_at", db::raw!("CURRENT_TIMESTAMP"));
+        .set("updated_at", crate::dialect::now());
     let message = match editing {
         Some(id) => {
             db::table("ptah_pages").filter(col("id").eq(id)).update(values).await?;
             t("acl_page_updated")
         }
         None => {
-            db::table("ptah_pages").insert(values.set("created_at", db::raw!("CURRENT_TIMESTAMP"))).await?;
+            db::table("ptah_pages").insert(values.set("created_at", crate::dialect::now())).await?;
             t("acl_page_created")
         }
     };
@@ -479,14 +480,14 @@ async fn save_object(request: &Request, page: i64, editing: Option<i64>) -> lara
         .set("obj_type", kind)
         .set("obj_order", order)
         .set("is_active", is_active)
-        .set("updated_at", db::raw!("CURRENT_TIMESTAMP"));
+        .set("updated_at", crate::dialect::now());
     let message = match editing {
         Some(id) => {
             db::table("ptah_page_objects").filter(col("id").eq(id)).update(values).await?;
             t("acl_object_updated")
         }
         None => {
-            db::table("ptah_page_objects").insert(values.set("created_at", db::raw!("CURRENT_TIMESTAMP"))).await?;
+            db::table("ptah_page_objects").insert(values.set("created_at", crate::dialect::now())).await?;
             t("acl_object_created")
         }
     };

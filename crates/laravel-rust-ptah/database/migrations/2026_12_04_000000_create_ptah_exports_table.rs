@@ -8,6 +8,7 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
         return Ok(());
     }
 
+    let driver = tx.driver();
     tx.schema()
         .create("ptah_exports", |table| {
             table.id();
@@ -20,7 +21,7 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
             table.string("file_disk").nullable();
             table.string("file_path").nullable();
             table.integer("rows").nullable();
-            table.json("payload");
+            crate::dialect::ordered_json(table, driver, "payload");
             table.text("error").nullable();
             table.timestamp("expires_at").nullable().index();
             table.timestamps();

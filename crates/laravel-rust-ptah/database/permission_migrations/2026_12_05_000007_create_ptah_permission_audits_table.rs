@@ -6,6 +6,7 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
         return Ok(());
     }
 
+    let driver = tx.driver();
     tx.schema()
         .create("ptah_permission_audits", |table| {
             table.id();
@@ -16,7 +17,7 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
             table.enumeration("result", ["granted", "denied"]).index();
             table.string("ip_address").length(45).nullable();
             table.text("user_agent").nullable();
-            table.json("context").nullable();
+            crate::dialect::ordered_json(table, driver, "context").nullable();
             table.timestamp("created_at").use_current().index();
             table.index(["user_id", "created_at"]);
             table.index(["result", "created_at"]);

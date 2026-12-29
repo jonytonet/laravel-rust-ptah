@@ -354,10 +354,13 @@ pub(crate) async fn insert_audit(user: i64, company: Option<i64>, key: &str, act
     let context = about.to_string();
     let ip = origin.ip.clone();
     let agent = origin.user_agent.clone();
-    db::query!(
+    (if crate::dialect::mysql() { db::query!(
+                "INSERT INTO ptah_permission_audits (user_id, company_id, resource_key, action, result, ip_address, user_agent, context, created_at) \
+                VALUES ({user}, {company}, {key}, {action}, {result}, {ip}, {agent}, {context}, CURRENT_TIMESTAMP(6))"
+                ) } else { db::query!(
         "INSERT INTO ptah_permission_audits (user_id, company_id, resource_key, action, result, ip_address, user_agent, context, created_at) \
          VALUES ({user}, {company}, {key}, {action}, {result}, {ip}, {agent}, CAST({context} AS json), CURRENT_TIMESTAMP)"
-    )
+    ) })
     .insert()
     .await?;
     Ok(())

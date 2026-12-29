@@ -541,7 +541,7 @@ async fn table_exists(catalog: &mut Catalog, table: &str) -> bool {
 /// O que o doctor sabe do banco e do app.
 async fn facts(rows: &[StoredConfig], candidate: bool) -> laravel::Result<Facts> {
     let mut catalog = Catalog::default();
-    let tables: Vec<String> = db::table("information_schema.tables").select(["table_name"]).filter(col("table_schema").eq("public")).get::<String>().await?;
+    let tables: Vec<String> = db::table("information_schema.tables").select(["table_name"]).filter(if crate::dialect::mysql() { col("table_schema").eq(db::raw!("DATABASE()")) } else { col("table_schema").eq("public") }).get::<String>().await?;
     let mut facts = Facts { tables: tables.into_iter().collect(), ..Facts::default() };
     facts.bulk = Some(crate::bulk::names().into_iter().collect());
     facts.sources = Some(crate::sd::names());

@@ -266,6 +266,10 @@ fn contains_folded(qualified: &str, text: &str) -> Condition {
         pattern.push(c);
     }
     pattern.push('%');
+    if crate::dialect::mysql() {
+        // A collation do MySQL ja nao diferencia maiusculas.
+        return col(qualified).like(pattern);
+    }
     db::expr(db::raw!(db::AssertSqlSafe(format!("lower({name}::text)")))).like_case_sensitive(db::raw!("lower({pattern})"))
 }
 

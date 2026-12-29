@@ -8,13 +8,14 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
         return Ok(());
     }
 
+    let driver = tx.driver();
     tx.schema()
         .create("ptah_ai_conversations", |table| {
             table.id();
             table.big_integer("user_id").nullable().index();
             table.string("session_id").length(64).index();
             table.string("title").length(160).nullable();
-            table.json("messages").nullable();
+            crate::dialect::ordered_json(table, driver, "messages").nullable();
             table.string("provider_used").nullable();
             table.string("model_used").nullable();
             table.integer("tokens_used").default(0);

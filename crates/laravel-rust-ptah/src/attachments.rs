@@ -232,8 +232,8 @@ pub async fn upload(Params((key, id)): Params<(String, String)>, request: Reques
             .set("user_id", db::Value::BigInteger(user))
             .set("user_guard", db::Value::Text(user.map(|_| "web".into())))
             .set("company_id", db::Value::BigInteger(crud.company.filter(|c| *c > 0)))
-            .set("created_at", db::raw!("CURRENT_TIMESTAMP"))
-            .set("updated_at", db::raw!("CURRENT_TIMESTAMP"));
+            .set("created_at", crate::dialect::now())
+            .set("updated_at", crate::dialect::now());
         db::table(TABLE).insert(values).await?;
     }
     let mut body = Map::new();
@@ -270,7 +270,7 @@ pub async fn destroy(Params((key, id, attachment)): Params<(String, String, Stri
     let table = crud.cfg.table.clone();
     let Some(row) = scoped(&table, &id, &attachment).await? else { laravel::abort!(404) };
     let aid = row.get("id").and_then(Value::as_i64).unwrap_or(0);
-    let gone = db::table(TABLE).filter(col("id").eq(aid) & col("deleted_at").is_null()).update(Values::new().set("deleted_at", db::raw!("CURRENT_TIMESTAMP")).set("updated_at", db::raw!("CURRENT_TIMESTAMP"))).await?;
+    let gone = db::table(TABLE).filter(col("id").eq(aid) & col("deleted_at").is_null()).update(Values::new().set("deleted_at", crate::dialect::now()).set("updated_at", crate::dialect::now())).await?;
     if gone == 0 {
         laravel::abort!(404);
     }

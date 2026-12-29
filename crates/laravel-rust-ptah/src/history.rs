@@ -116,7 +116,7 @@ async fn insert(table: &str, id: &Value, event: &str, mut changes: Map<String, V
         // Um guard so no Laravel for Rust (o `web` do PHP): dois guards repetiriam ids.
         .set("user_guard", if user.is_some() { db::Value::Text(Some("web".into())) } else { db::Value::Text(None) })
         .set("company_id", db::Value::BigInteger(company.filter(|c| *c > 0)))
-        .set("created_at", db::raw!("CURRENT_TIMESTAMP"));
+        .set("created_at", crate::dialect::now());
     db::table(TABLE).insert(values).await?;
     Ok(())
 }
@@ -347,6 +347,11 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
         .await
 }
 "#;
+
+/// A migration para o banco do app: no MySQL as mudancas sao um texto (ver `dialect::ordered_json`).
+pub(crate) fn migration() -> String {
+    if crate::dialect::mysql() { MIGRATION.replace("table.json(", "table.long_text(") } else { MIGRATION.to_owned() }
+}
 
 #[cfg(test)]
 mod tests {

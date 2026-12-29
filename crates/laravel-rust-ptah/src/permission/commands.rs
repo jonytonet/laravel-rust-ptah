@@ -128,8 +128,8 @@ pub async fn seed_defaults(console: &mut Console) -> laravel::Result<u8> {
                         .set("label", initials4(&app_name))
                         .set("is_default", true)
                         .set("is_active", true)
-                        .set("created_at", db::raw!("CURRENT_TIMESTAMP"))
-                        .set("updated_at", db::raw!("CURRENT_TIMESTAMP")),
+                        .set("created_at", crate::dialect::now())
+                        .set("updated_at", crate::dialect::now()),
                     "id",
                 )
                 .await?;
@@ -146,7 +146,7 @@ pub async fn seed_defaults(console: &mut Console) -> laravel::Result<u8> {
         None => {
             let id = db::table("ptah_departments")
                 .insert_get_id(
-                    Values::new().set("name", "Administration").set("is_active", true).set("created_at", db::raw!("CURRENT_TIMESTAMP")).set("updated_at", db::raw!("CURRENT_TIMESTAMP")),
+                    Values::new().set("name", "Administration").set("is_active", true).set("created_at", crate::dialect::now()).set("updated_at", crate::dialect::now()),
                     "id",
                 )
                 .await?;
@@ -166,8 +166,8 @@ pub async fn seed_defaults(console: &mut Console) -> laravel::Result<u8> {
                         .set("department_id", department)
                         .set("is_master", true)
                         .set("is_active", true)
-                        .set("created_at", db::raw!("CURRENT_TIMESTAMP"))
-                        .set("updated_at", db::raw!("CURRENT_TIMESTAMP")),
+                        .set("created_at", crate::dialect::now())
+                        .set("updated_at", crate::dialect::now()),
                     "id",
                 )
                 .await?;
@@ -199,8 +199,8 @@ pub async fn seed_defaults(console: &mut Console) -> laravel::Result<u8> {
                         .set("name", settings.admin_name.clone())
                         .set("email", email.clone())
                         .set("password", hash)
-                        .set("created_at", db::raw!("CURRENT_TIMESTAMP"))
-                        .set("updated_at", db::raw!("CURRENT_TIMESTAMP")),
+                        .set("created_at", crate::dialect::now())
+                        .set("updated_at", crate::dialect::now()),
                     key,
                 )
                 .await?;
@@ -314,7 +314,7 @@ pub async fn permission_sync(
                 pages += 1;
                 db::table("ptah_pages")
                     .insert_get_id(
-                        Values::new().set("slug", model.clone()).set("name", label.clone()).set("is_active", true).set("sort_order", 0).set("created_at", db::raw!("CURRENT_TIMESTAMP")).set("updated_at", db::raw!("CURRENT_TIMESTAMP")),
+                        Values::new().set("slug", model.clone()).set("name", label.clone()).set("is_active", true).set("sort_order", 0).set("created_at", crate::dialect::now()).set("updated_at", crate::dialect::now()),
                         "id",
                     )
                     .await?
@@ -334,8 +334,8 @@ pub async fn permission_sync(
                             .set("obj_type", "page")
                             .set("obj_order", 0)
                             .set("is_active", true)
-                            .set("created_at", db::raw!("CURRENT_TIMESTAMP"))
-                            .set("updated_at", db::raw!("CURRENT_TIMESTAMP")),
+                            .set("created_at", crate::dialect::now())
+                            .set("updated_at", crate::dialect::now()),
                         "id",
                     )
                     .await?
@@ -548,15 +548,17 @@ pub async fn audit_prune(
     let chunk = chunk.max(1) as i64;
     let interval = format!("{days} days");
     if dry_run {
-        let count = db::query!("SELECT COUNT(*) FROM ptah_permission_audits WHERE created_at < CURRENT_TIMESTAMP - CAST({interval} AS interval)").scalar::<i64>().await?.unwrap_or(0);
+        let count = (if crate::dialect::mysql() { db::query!("SELECT COUNT(*) FROM ptah_permission_audits WHERE created_at < CURRENT_TIMESTAMP - INTERVAL {days} DAY") } else { db::query!("SELECT COUNT(*) FROM ptah_permission_audits WHERE created_at < CURRENT_TIMESTAMP - CAST({interval} AS interval)") }).scalar::<i64>().await?.unwrap_or(0);
         console.info(format!("Preview: {count} audit record(s) older than {days} day(s) would be removed (nothing was deleted)."));
         return Ok(0);
     }
     let mut deleted: u64 = 0;
     loop {
-        let removed = db::query!(
+        let removed = (if crate::dialect::mysql() { db::query!(
+                "DELETE FROM ptah_permission_audits WHERE id IN (SELECT id FROM (SELECT id FROM ptah_permission_audits WHERE created_at < CURRENT_TIMESTAMP - INTERVAL {days} DAY ORDER BY id LIMIT {chunk}) AS oldest)"
+                ) } else { db::query!(
             "DELETE FROM ptah_permission_audits WHERE id IN (SELECT id FROM ptah_permission_audits WHERE created_at < CURRENT_TIMESTAMP - CAST({interval} AS interval) ORDER BY id LIMIT {chunk})"
-        )
+        ) })
         .delete()
         .await?;
         deleted += removed;

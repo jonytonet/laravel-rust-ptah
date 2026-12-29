@@ -178,7 +178,7 @@ async fn save<U: AuthUser>(passwords: Passwords<U>, request: Request, editing: O
         return Ok(admin::outcome(Vec::new(), errors, Map::new(), true));
     }
 
-    let mut values = Values::new().set("name", name).set("email", email.clone()).set("updated_at", db::raw!("CURRENT_TIMESTAMP"));
+    let mut values = Values::new().set("name", name).set("email", email.clone()).set("updated_at", crate::dialect::now());
     if !password.is_empty() {
         values = values.set("password", laravel::hash::make(&password).await?.into_string());
     } else if editing.is_none() {
@@ -194,7 +194,7 @@ async fn save<U: AuthUser>(passwords: Passwords<U>, request: Request, editing: O
             t("users_saved").to_owned()
         }
         None => {
-            db::table(table).insert(values.set("created_at", db::raw!("CURRENT_TIMESTAMP"))).await?;
+            db::table(table).insert(values.set("created_at", crate::dialect::now())).await?;
             t("users_created").to_owned()
         }
     };
@@ -296,7 +296,7 @@ pub async fn remove_role(Params((id, binding)): Params<(i64, i64)>) -> laravel::
         None => vec![toast(tr("acl_error", &[("message", t("record_not_found"))]), "danger")],
         Some(JsonRow(r)) if r.get("is_master") == Some(&json!(true)) => vec![toast(t("acl_master_cannot_remove"), "danger")],
         Some(_) => {
-            db::table("ptah_user_roles").filter(col("id").eq(binding)).update(Values::new().set("deleted_at", db::raw!("CURRENT_TIMESTAMP"))).await?;
+            db::table("ptah_user_roles").filter(col("id").eq(binding)).update(Values::new().set("deleted_at", crate::dialect::now())).await?;
             service::bump_user(id).await;
             vec![toast(t("acl_role_removed"), "success")]
         }
@@ -329,11 +329,11 @@ pub async fn audit(request: Request) -> laravel::Result<Response> {
             q = q.filter(col("action").eq(action.clone()));
         }
         if date(&from) {
-            q = q.filter(db::raw!("created_at >= CAST({from} AS timestamp)"));
+            q = q.filter(if crate::dialect::mysql() { db::raw!("created_at >= CAST({from} AS datetime)") } else { db::raw!("created_at >= CAST({from} AS timestamp)") });
         }
         if date(&to) {
             let end = format!("{to} 23:59:59");
-            q = q.filter(db::raw!("created_at <= CAST({end} AS timestamp)"));
+            q = q.filter(if crate::dialect::mysql() { db::raw!("created_at <= CAST({end} AS datetime)") } else { db::raw!("created_at <= CAST({end} AS timestamp)") });
         }
         q
     };
