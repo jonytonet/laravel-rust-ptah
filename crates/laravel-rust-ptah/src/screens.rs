@@ -7,6 +7,8 @@
 
 use std::sync::{Arc, OnceLock};
 
+use serde_json::Value;
+
 use crate::gate::Gate;
 use crate::hooks::CrudHooks;
 
@@ -45,6 +47,8 @@ pub struct Screen {
     pub(crate) unhashed: Vec<String>,
     /// A pagina Inertia que desenha a tela (padrao `Ptah/Crud`): `.component("Hub/Agents")`.
     pub(crate) component: Option<String>,
+    /// A config da tela enquanto `crud_configs` nao tem uma: `.default_config(json!({..}))`.
+    pub(crate) defaults: Option<Value>,
 }
 
 impl Screen {
@@ -66,7 +70,21 @@ impl Screen {
             hidden: Vec::new(),
             unhashed: Vec::new(),
             component: None,
+            defaults: None,
         }
+    }
+
+    /// A config da tela enquanto `crud_configs` nao tem uma para ela, com as chaves do editor. E como
+    /// um plugin traz uma tela pronta; o que alguem salva no editor toma o lugar dela.
+    #[must_use]
+    pub fn default_config(mut self, config: Value) -> Self {
+        self.defaults = Some(config);
+        self
+    }
+
+    /// A config gravada ou, sem ela, a padrao.
+    pub(crate) fn or_default(&self, stored: Value) -> Value {
+        if stored.is_null() { self.defaults.clone().unwrap_or(Value::Null) } else { stored }
     }
 
     /// Qual config ler (`crud_configs.route`), como o `->configRoute('minhas-vendas')` do PHP: duas
@@ -181,6 +199,11 @@ impl Screen {
 static SCREENS: OnceLock<Vec<Screen>> = OnceLock::new();
 
 pub(crate) fn set(screens: Vec<Screen>) {
+    for screen in &screens {
+        if let Some(Err(error)) = screen.defaults.as_ref().map(|config| crate::crud_store::validate_with(config, &screen.table, &|_| true)) {
+            panic!("ptah: the default config of the screen \"{}\": {}", screen.key, error.message);
+        }
+    }
     for screen in screens.iter().filter(|s| s.key.contains("..")) {
         tracing::warn!(key = %screen.key, "ptah: a registered screen cannot have `..` in its key (it is the form of the key of a detail screen) — ignored");
     }
@@ -191,7 +214,8 @@ pub(crate) fn all() -> Vec<Screen> {
     SCREENS.get().cloned().unwrap_or_default()
 }
 
-pub(crate) fn keys() -> Vec<String> {
+/// As chaves das telas registradas.
+pub fn keys() -> Vec<String> {
     SCREENS.get().map(|list| list.iter().map(|s| s.key.clone()).collect()).unwrap_or_default()
 }
 

@@ -124,7 +124,7 @@ pub use sd::{LookupFuture, LookupItem, SearchDropdownSource};
 pub use menu::{MenuConfig, MenuItem, clear_cache as clear_menu_cache};
 pub use modules::ModulesConfig;
 pub use notification::{
-    Notification, NotificationsConfig, PtahNotificationCreated, channels as notification_channels, notify, notify_all, notify_current, notify_role,
+    Notification, NotificationsConfig, PtahNotificationCreated, channels as notification_channels, notify, notify_all, notify_current, notify_masters, notify_role,
 };
 pub use system_settings::{SettingDef, SettingsConfig, reset_setting, set_setting, setting, setting_in, setting_or};
 pub use plugin::{FieldFill, FieldType, Plugin, PluginFuture, PluginRegistry, RecordEvent, RecordListener, record_changed};
@@ -133,7 +133,7 @@ pub use history::record_history;
 pub use impersonation::{Impersonator, impersonator, require_own_account};
 pub use realtime::{PtahScreenChanged, crud_channels, screen_changed};
 pub use row::JsonRow;
-pub use screens::Screen;
+pub use screens::{Screen, keys as screen_keys};
 pub use settings::PtahConfig;
 pub use shell::layout_props;
 

@@ -73,8 +73,9 @@ pub(crate) async fn identifier(table: &str) -> laravel::Result<Option<String>> {
 }
 
 /// O mesmo para a config da rota de uma tela (caindo na global, como o runtime le a config).
-pub(crate) async fn identifier_for(table: &str, route: &str) -> laravel::Result<Option<String>> {
-    Ok(identifier_of(&*crate::crud_store::current(table, route).await?))
+pub(crate) async fn identifier_for(screen: &Screen) -> laravel::Result<Option<String>> {
+    let stored = crate::crud_store::current(&screen.table, &screen.route()).await?;
+    Ok(if stored.is_null() { screen.defaults.as_ref().and_then(identifier_of) } else { identifier_of(&stored) })
 }
 
 /// A chave do RBAC da config (so `permissionIdentifier`: o legado `identifier` nao gateia, como
@@ -95,7 +96,7 @@ pub(crate) async fn screen_allows(screen: &Screen, request: &Request, action: Ac
     if !settings.enforced() {
         return Ok(true);
     }
-    let Some(key) = identifier_for(&screen.table, &screen.route()).await? else { return Ok(true) };
+    let Some(key) = identifier_for(screen).await? else { return Ok(true) };
     let user = service::user_of(request).await?;
     if user.is_none() {
         return Ok(false);

@@ -45,7 +45,7 @@ pub(crate) async fn inspect(model: &str, user: Option<&Value>, company: Option<i
     let table = screen.table.clone();
     out["table"] = json!(table);
     out["can_read"] = json!(super::can_read(&table, user, company).await?.unwrap_or(true));
-    if crate::crud_store::find_exact(&table, "").await?.is_none() {
+    if crate::crud_store::find_exact(&table, "").await?.is_none() && screen.defaults.is_none() {
         out["error"] = json!(format!("no crud_config for \"{table}\" — the screen lists every column of the table"));
     }
     let Some(mut crud) = Runtime::for_inspection(&key, user.cloned(), company).await? else {

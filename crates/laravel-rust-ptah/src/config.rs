@@ -253,7 +253,7 @@ pub async fn load(screen: &Screen) -> laravel::Result<Option<ScreenConfig>> {
     }
 
     // A config da rota da tela e, sem ela, a global (`CrudConfigService::find` do PHP).
-    let mut stored = Value::clone(&*crate::crud_store::current(&screen.table, &screen.route()).await?);
+    let mut stored = screen.or_default(Value::clone(&*crate::crud_store::current(&screen.table, &screen.route()).await?));
     crate::plugin::read_types(&screen.key, &mut stored);
 
     let mut cfg = build(screen, &columns, stored);

@@ -159,7 +159,7 @@ impl Editing {
 pub(crate) async fn load(table: &str, route: &str) -> laravel::Result<Value> {
     Ok(match crud_store::find(table, route).await? {
         Some(row) if row.config.is_object() => row.config,
-        _ => json!({"cols": [], "joins": [], "permissions": []}),
+        _ => crate::screens::by_table(table).and_then(|screen| screen.defaults).unwrap_or_else(|| json!({"cols": [], "joins": [], "permissions": []})),
     })
 }
 

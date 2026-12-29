@@ -1370,7 +1370,7 @@ async fn editor_for(screen: &Screen) -> laravel::Result<Editor> {
     editor.conflict_default = crate::settings::current().conflict_check;
     editor.compare_default = crate::settings::current().compare;
     let stored = crud_store::find(&screen.table, &route).await?;
-    editor.load(stored.as_ref().map(|row| &row.config));
+    editor.load(stored.as_ref().map(|row| &row.config).or(screen.defaults.as_ref()));
     Ok(editor)
 }
 
@@ -1592,7 +1592,7 @@ pub async fn update(Params(key): Params<String>, request: Request) -> laravel::R
     }
     editor.apply(&obj(&document));
     let route = screen.route();
-    let existing = crud_store::find(&screen.table, &route).await?.map(|row| obj(&row.config)).unwrap_or_default();
+    let existing = crud_store::find(&screen.table, &route).await?.map(|row| row.config).or_else(|| screen.defaults.clone()).map(|config| obj(&config)).unwrap_or_default();
     let config = editor.build(&existing);
     if let Err(e) = crud_store::save(&screen.table, &config, &route).await? {
         return Ok((StatusCode::UNPROCESSABLE_ENTITY, Json(json!({ "message": e.message, "errors": { "config": [e.message] }, "path": e.path }))).into_response());

@@ -408,6 +408,22 @@ pub async fn to_role(role: &str, data: &Notification, company: Option<i64>, exce
     push_many(&users, &data.with_company(company), except).await
 }
 
+/// Todos com um papel MASTER, em qualquer empresa. 0 sem as tabelas do modulo de permissoes.
+pub async fn notify_masters(data: Notification) -> laravel::Result<u64> {
+    if !table_exists().await || !user_roles_table_exists().await {
+        return Ok(0);
+    }
+    let rows = db::query!(
+        "SELECT DISTINCT ur.user_id FROM ptah_user_roles ur \
+         JOIN ptah_roles r ON r.id = ur.role_id AND r.is_active = true AND r.deleted_at IS NULL \
+         WHERE ur.is_active = true AND ur.deleted_at IS NULL AND r.is_master = true ORDER BY ur.user_id"
+    )
+    .select_as::<JsonRow>()
+    .await?;
+    let users: Vec<i64> = rows.iter().filter_map(|JsonRow(row)| row.get("user_id").and_then(Value::as_i64)).collect();
+    push_many(&users, &data, None).await
+}
+
 /// `toAll()`: a equipe (quem tem algum papel ativo no escopo) ou, com `only_staff = false`,
 /// todo usuario do app (uma linha por usuario: prefira `to_role`).
 pub async fn to_all(data: &Notification, company: Option<i64>, only_staff: bool, except: Option<i64>) -> laravel::Result<u64> {
