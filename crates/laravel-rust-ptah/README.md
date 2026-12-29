@@ -96,7 +96,7 @@ after each change; `npm run dev` rebuilds on change), and let Vite read outside 
 | Dashboard | `stat`, `trend`, `breakdown`, `latest` widgets declared in the provider, per company/user cache |
 | Boards and detail | Kanban (locked columns, transitions, cards painted by `contitionStyles`), calendar, card view, master/detail child screens |
 | Records | History, attachments, import (CSV/XLSX/XLS), export (XLSX, PDF, print; queued for large volumes) |
-| Config and CLI | Visual config editor (the gear), `ptah:config`, `ptah:config:doctor`, `export-all`/`import-all` (PHP-compatible), `ptah:field`, `ptah:blueprint`, `ptah:forge` (`--db`, `--api`, `--factory`) |
+| Config and CLI | Visual config editor (the gear), `ptah:config`, `ptah:config:doctor`, `export-all`/`import-all` (PHP-compatible), `ptah:field`, `ptah:blueprint`, `ptah:forge` (`--db`, `--api`, `--service`, `--factory`) |
 | Shell | Menu (`config` or `database` driver, admin screen, `ptah:menu-sync`), personal menu, company switcher, notification bell, system settings |
 | AI and agents | Optional AI assistant (12 providers, tools, confirmable actions, streaming), MCP server, agent skills, JSON Schema for IDEs |
 | Diagnostics | `ptah:map`, `ptah:screen`, `ptah:check`, `ptah:why-empty`, `ptah:last-error`, `ptah:upgrade-check` |
@@ -151,7 +151,7 @@ are yours to edit.
 
 ```shell
 laravel ptah:forge Entity --fields="name:type[:modifier...],..." [--table=name] [--no-soft-deletes] [--no-menu] [--force]
-laravel ptah:forge Entity --db [--api] [--factory]     # from a table that already exists
+laravel ptah:forge Entity --db [--api] [--service] [--factory]     # from a table that already exists
 ```
 
 - `--db`: the fields come from the table's `information_schema` (type, length, precision, null,
@@ -160,6 +160,8 @@ laravel ptah:forge Entity --db [--api] [--factory]     # from a table that alrea
   what was sent, destroy that sets `deleted_at` when there is a trash), validated fill structs, the
   routes in `src/routes/api.rs` (`/api/<table>`) and OpenAPI 3.1 in `docs/openapi/<table>.json`. The
   `api` group has no session: swap the generated `Authenticate` for `Authenticate::via::<YourGuard>()`.
+- `--service`: `src/services/<entity>.rs`, with list, find, create, update, and delete. The API of `--api`
+  goes through it, so the rule you write there also serves jobs, commands, and other handlers.
 - `--factory`: `#[factory(Entity)]` at the end of the model and `database/seeders/<table>.rs`
   (`laravel db:seed <table>`).
 - `--no-menu`: `.hide_from_menu()` on the screen.
@@ -262,6 +264,8 @@ The listing engine reads the same `crud_configs` keys as PHP and answers the sam
   `except Delivered, Cancelled`; `urlFiltersTitle` names the banner),
   advanced search, "filter by this value", saved filters. Money in cents (`colsRendererCents`) is
   filtered in currency units; `colsMaskTransform`/`colsMask` normalize what is typed.
+- **Link to the related record.** `"colsRelacaoLink": "clients"` turns the text of a relation into a
+  link to `/clients?f[id]=<key>`. It stays plain text for a person who may not read that screen.
 - **Relations without models**: `colsRelacao` (dotted = nested), `colsRelacaoExibe`,
   `colsRelacaoBusca`, `colsRelacaoNested`, resolved against the database: (1) on the first step, the
   optional `relations` key of the config (Rust extension:

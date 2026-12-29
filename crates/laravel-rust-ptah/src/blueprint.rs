@@ -11,7 +11,7 @@
 //!     "Product":  { "fields": ["name:string", "price:decimal(10,2)", "category_id:foreignId"],
 //!                   "columns": ["price:number:renderer=money"], "filters": [], "actions": [],
 //!                   "styles": [], "set": [], "permissions": [],
-//!                   "api": false, "factory": true, "menu": true, "soft_deletes": true }
+//!                   "api": false, "service": false, "factory": true, "menu": true, "soft_deletes": true }
 //!   }
 //! }
 //! ```
@@ -64,6 +64,7 @@ pub(crate) struct Entity {
     pub fields: String,
     pub depends: Vec<String>,
     pub api: bool,
+    pub service: bool,
     pub factory: bool,
     pub menu: bool,
     pub soft_deletes: bool,
@@ -131,6 +132,7 @@ pub(crate) fn entities(spec: &Value) -> Result<Vec<Entity>, String> {
             fields,
             depends,
             api: flag(e, "api", false),
+            service: flag(e, "service", false),
             factory: flag(e, "factory", true),
             menu: flag(e, "menu", true),
             soft_deletes: flag(e, "soft_deletes", true),
@@ -185,7 +187,7 @@ pub(crate) fn steps(spec: &Value, migrate: bool) -> Result<Vec<Step>, String> {
     let mut steps = Vec::new();
     for e in &ordered {
         let mut args = vec![e.short.clone(), format!("--fields={}", e.fields)];
-        for (on, name) in [(e.api, "--api"), (e.factory, "--factory"), (!e.menu, "--no-menu"), (!e.soft_deletes, "--no-soft-deletes")] {
+        for (on, name) in [(e.api, "--api"), (e.service, "--service"), (e.factory, "--factory"), (!e.menu, "--no-menu"), (!e.soft_deletes, "--no-soft-deletes")] {
             if on {
                 args.push(name.to_owned());
             }

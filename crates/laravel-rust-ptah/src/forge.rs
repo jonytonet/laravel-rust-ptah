@@ -13,7 +13,8 @@
 //! nullable, unique, index, default(valor), label=Rotulo.
 //!
 //! `--db`: os campos vem de uma tabela que ja existe (sem migration). `--api`: a API
-//! JSON e o documento OpenAPI. `--factory`: a factory do model e um seeder (forge_gen).
+//! JSON e o documento OpenAPI. `--service`: as regras em
+//! `src/services/<entidade>.rs`. `--factory`: a factory do model e um seeder (forge_gen).
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -105,6 +106,9 @@ pub async fn forge(
     /// Generates the JSON API (handlers + routes in src/routes/api.rs) and docs/openapi/<table>.json.
     #[arg(long)]
     api: bool,
+    /// Generates src/services/<entity>.rs with the rules of the entity; the JSON API goes through it.
+    #[arg(long)]
+    service: bool,
     /// Generates the factory of the model and a seeder (database/seeders/<table>.rs).
     #[arg(long)]
     factory: bool,
@@ -209,6 +213,20 @@ pub async fn forge(
         }
     }
 
+    // --service: as regras da entidade num arquivo proprio.
+    if service {
+        let dir = root.join("src").join("services");
+        let path = dir.join(format!("{snake}.rs"));
+        if path.exists() && !force {
+            console.warn(format!("Service already exists: {} (kept).", rel(&root, &path)));
+        } else {
+            write(&path, &crate::forge_gen::service(&entity, &table, soft))?;
+            written.push(path);
+        }
+        append_once(&dir.join("mod.rs"), &format!("pub mod {snake};\n"), &format!("mod {snake};"))?;
+        append_once(&root.join("src").join("lib.rs"), "pub mod services;\n", "mod services;")?;
+    }
+
     // --api: os handlers, as rotas e o OpenAPI.
     if api {
         let module = format!("{snake}_api");
@@ -216,7 +234,12 @@ pub async fn forge(
         if handlers.exists() && !force {
             console.warn(format!("Handlers already exist: {} (kept).", rel(&root, &handlers)));
         } else {
-            write(&handlers, &crate::forge_gen::api_handlers(&entity, &table, &fields, soft))?;
+            let code = if service {
+                crate::forge_gen::api_handlers_with_service(&entity, &table, &fields, soft, &snake)
+            } else {
+                crate::forge_gen::api_handlers(&entity, &table, &fields, soft)
+            };
+            write(&handlers, &code)?;
             written.push(handlers);
             append_once(&root.join("src").join("http").join("handlers").join("mod.rs"), &format!("pub mod {module};\n"), &format!("mod {module};"))?;
         }

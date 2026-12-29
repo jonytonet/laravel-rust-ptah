@@ -203,6 +203,93 @@ async fn find(id: i64) -> laravel::Result<{entity}> {{
     )
 }
 
+/// `--service`: os mesmos handlers, com a leitura e a gravacao em `src/services/<entidade>.rs`.
+/// Os structs `Store`/`Update` ficam aqui (o `ptah:field` mexe neles).
+pub fn api_handlers_with_service(entity: &str, table: &str, fields: &[Field], soft: bool, snake: &str) -> String {
+    let code = api_handlers(entity, table, fields, soft);
+    let (head, _) = code.split_once("/// `GET /api/").unwrap_or((code.as_str(), ""));
+    let head = head
+        .replace("use laravel::model::{create, update};\n", "")
+        .replace(&format!("use crate::models::{entity};\n"), &format!("use crate::models::{entity};\nuse crate::services::{snake} as service;\n"));
+    format!(
+        r#"{head}/// `GET /api/{table}?page=N`: 25 per page, by key. The rules are in src/services/{snake}.rs.
+pub async fn index() -> laravel::Result<Json<Paginator<{entity}>>> {{
+    Ok(Json(service::list(25).await?))
+}}
+
+pub async fn show(Params(id): Params<i64>) -> laravel::Result<Json<{entity}>> {{
+    Ok(Json(service::find(id).await?))
+}}
+
+pub async fn store(Valid(input): Valid<Store{entity}>) -> laravel::Result<Created<{entity}>> {{
+    Ok(Created(service::create(input).await?))
+}}
+
+pub async fn update(Params(id): Params<i64>, Valid(input): Valid<Update{entity}>) -> laravel::Result<Json<{entity}>> {{
+    let mut item = service::find(id).await?;
+    service::update(&mut item, input).await?;
+    Ok(Json(item))
+}}
+
+pub async fn destroy(Params(id): Params<i64>) -> laravel::Result<NoContent> {{
+    let item = service::find(id).await?;
+    service::delete(item).await?;
+    Ok(NoContent)
+}}
+"#
+    )
+}
+
+/// `--service`: `src/services/<entidade>.rs`.
+pub fn service(entity: &str, table: &str, soft: bool) -> String {
+    let live = if soft { format!(".filter({entity}::deleted_at.is_null())") } else { String::new() };
+    let (doc, arg, delete) = if soft {
+        ("Moves the record to the trash.", "mut item", "    update!(item { deleted_at: laravel::now() }).await?;\n")
+    } else {
+        ("Deletes the record.", "item", "    item.delete().await?;\n")
+    };
+    format!(
+        r#"//! The rules of {table}. The JSON API goes through this file, and so can jobs, commands, and
+//! other handlers.
+
+use laravel::model::{{Fill, create, update}};
+use laravel::pagination::Paginator;
+use laravel::prelude::*;
+
+use crate::models::{entity};
+
+/// The page of {table} the request asks for, by key.
+pub async fn list(per_page: u64) -> laravel::Result<Paginator<{entity}>> {{
+    Ok({entity}::query(){live}.order_by({entity}::id).paginate(per_page).await?)
+}}
+
+/// The record, or an error that answers with 404.
+pub async fn find(id: i64) -> laravel::Result<{entity}> {{
+    match {entity}::query().filter({entity}::id.eq(id)){live}.first().await? {{
+        Some(item) => Ok(item),
+        None => Err(laravel::abort(404)),
+    }}
+}}
+
+/// `data` is any struct with `#[laravel::input(fills = {entity})]` or `#[derive(Fill)]`.
+pub async fn create(data: impl Fill<{entity}>) -> laravel::Result<{entity}> {{
+    Ok(create!({entity} {{ ..data }}).await?)
+}}
+
+/// Changes only the columns `data` sets.
+pub async fn update(item: &mut {entity}, data: impl Fill<{entity}>) -> laravel::Result<()> {{
+    update!(item {{ ..data }}).await?;
+    Ok(())
+}}
+
+/// {doc}
+pub async fn delete({arg}: {entity}) -> laravel::Result<()> {{
+{delete}    Ok(())
+}}
+"#
+    )
+}
+
 /// O bloco de rotas que entra em `src/routes/api.rs`.
 pub fn api_routes(entity: &str, table: &str, module: &str) -> String {
     format!(
@@ -445,6 +532,23 @@ mod tests {
         let routes = api_routes("Product", "products", "product_api");
         assert!(routes.contains("route.put(\"/products/{id}\", crate::http::handlers::product_api::update);"));
         assert!(routes.contains("Authenticate"));
+    }
+
+    #[test]
+    fn api_com_service() {
+        let code = api_handlers_with_service("OrderItem", "order_items", &[field("name", "string")], true, "order_item");
+        assert!(code.contains("use crate::services::order_item as service;"));
+        assert!(code.contains("pub struct StoreOrderItem {") && code.contains("pub struct UpdateOrderItem {"));
+        assert!(!code.contains("query()") && !code.contains("create!") && !code.contains("fn find("), "{code}");
+        for name in ["index", "show", "store", "update", "destroy"] {
+            assert_eq!(code.matches(&format!("pub async fn {name}(")).count(), 1);
+        }
+        let soft = service("OrderItem", "order_items", true);
+        assert_eq!(soft.matches(".filter(OrderItem::deleted_at.is_null())").count(), 2, "a lixeira fica fora");
+        assert!(soft.contains("update!(item { deleted_at: laravel::now() })"));
+        let hard = service("OrderItem", "order_items", false);
+        assert!(hard.contains("pub async fn delete(item: OrderItem)") && hard.contains("item.delete().await?;"));
+        assert!(!hard.contains("deleted_at"));
     }
 
     #[test]
