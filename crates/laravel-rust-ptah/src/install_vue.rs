@@ -161,6 +161,27 @@ const crumbs = computed(() => [{ label: words(props.locale).dashboard, url: '/da
 </template>
 "#;
 
+/// The page of a panel (the `Panel.tsx` of the React stack).
+pub(crate) const PANEL_VUE: &str = r#"<!--
+  The page of a panel: a screen of cards that a plugin fills, such as the health of the application.
+  Written by `ptah:install --stack vue`; yours to edit.
+-->
+<script setup lang="ts">
+import { computed } from 'vue';
+import { PtahPageHead, PtahPanel, words } from '@ptah-ui/kit/vue';
+import PtahShell from '../../ptah/PtahShell.vue';
+
+defineOptions({ layout: PtahShell });
+const props = defineProps<{ screen: string; title: string; locale?: string }>();
+const crumbs = computed(() => [{ label: words(props.locale).dashboard, url: '/dashboard' }, { label: props.title }]);
+</script>
+
+<template>
+    <PtahPageHead v-if="title" :title="title" :crumbs="crumbs" />
+    <PtahPanel :key="screen" :screen="screen" :locale="locale" />
+</template>
+"#;
+
 pub(crate) const EXPORTS_VUE: &str = r#"<!--
   O painel de exportacoes do ptah (laravel-rust-ptah, stack Vue). Gerado por `ptah:install --stack vue`.
 -->
@@ -390,6 +411,7 @@ pub(crate) fn pages(with_auth: bool) -> Vec<(String, String)> {
         ("ptah/PtahShell.vue".into(), SHELL_VUE.into()),
         ("pages/Ptah/Crud.vue".into(), CRUD_VUE.into()),
         ("pages/Ptah/Exports.vue".into(), EXPORTS_VUE.into()),
+        ("pages/Ptah/Panel.vue".into(), PANEL_VUE.into()),
         ("pages/Welcome.vue".into(), WELCOME_VUE.into()),
         ("pages/Error.vue".into(), ERROR_VUE.into()),
     ];
@@ -532,7 +554,7 @@ mod tests {
     #[test]
     fn as_mesmas_telas_da_stack_react() {
         let names: Vec<String> = pages(true).into_iter().map(|(p, _)| p).collect();
-        for want in ["ptah/PtahShell.vue", "pages/Ptah/Crud.vue", "pages/Ptah/Login.vue", "pages/Ptah/TwoFactor.vue", "pages/Ptah/Profile.vue", "pages/Ptah/Dashboard.vue", "pages/Ptah/Exports.vue", "pages/Ptah/Admin/Menu.vue", "pages/Ptah/Admin/AiModels.vue", "pages/Ptah/Admin/Settings.vue"] {
+        for want in ["ptah/PtahShell.vue", "pages/Ptah/Crud.vue", "pages/Ptah/Login.vue", "pages/Ptah/TwoFactor.vue", "pages/Ptah/Profile.vue", "pages/Ptah/Dashboard.vue", "pages/Ptah/Exports.vue", "pages/Ptah/Panel.vue", "pages/Ptah/Admin/Menu.vue", "pages/Ptah/Admin/AiModels.vue", "pages/Ptah/Admin/Settings.vue"] {
             assert!(names.iter().any(|n| n == want), "{want}");
         }
         let page = admin_page("AiModels", "PtahAiModels");

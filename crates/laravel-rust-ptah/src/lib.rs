@@ -82,6 +82,7 @@ mod menu;
 mod modules;
 pub mod notification;
 mod page;
+mod panel;
 pub mod permission;
 mod personal;
 mod php;
@@ -124,6 +125,7 @@ pub use hooks::{CrudHooks, HookContext, HookError, HookFuture, Record};
 pub use sd::{LookupFuture, LookupItem, SearchDropdownSource};
 pub use menu::{MenuConfig, MenuItem, clear_cache as clear_menu_cache};
 pub use modules::ModulesConfig;
+pub use panel::{Panel, PanelCard, PanelMark, PanelView, Tone};
 pub use notification::{
     Notification, NotificationsConfig, PtahNotificationCreated, channels as notification_channels, notify, notify_all, notify_current, notify_masters, notify_role,
 };
@@ -396,6 +398,7 @@ impl ServiceProvider for PtahServiceProvider {
             return plugin::install(all, &plugins, app).register(app);
         }
         let pages: Vec<String> = self.screens.iter().filter_map(|s| s.page.clone()).collect();
+        let panels = self.screens.iter().any(|s| s.panel.is_some());
         screens::set(self.screens.clone());
         bulk::set(self.bulk.clone());
         cell_method::set(self.cell_methods.clone());
@@ -566,6 +569,10 @@ impl ServiceProvider for PtahServiceProvider {
                 shell::routes(route);
                 // F4-B: os widgets do dashboard (o `ShellApiController::dashboard`).
                 route.get("/ptah/api/dashboard", dashboard::index);
+                if panels {
+                    route.get("/ptah/api/panels/{screen}", panel::show);
+                    route.post("/ptah/api/panels/{screen}/run", panel::run);
+                }
                 for path in &pages {
                     route.get(path, page::show);
                 }

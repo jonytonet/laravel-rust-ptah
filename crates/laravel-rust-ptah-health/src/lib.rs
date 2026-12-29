@@ -5,14 +5,15 @@
 //! PtahServiceProvider::new().plugin(ptah_health::Health::new())
 //! ```
 //!
-//! It adds, for a MASTER, a screen with a line for each check and a card on the dashboard with how
-//! many have a problem. The schedule runs the checks every five minutes, and the MASTERs are
+//! It adds, for a MASTER, a screen with a card for each check and its last 24 hours, and a card on the
+//! dashboard with how many have a problem. The schedule runs the checks every five minutes, and the MASTERs are
 //! notified once when one goes wrong and once when it is back.
 //!
 //! The command `ptah:health` runs them now, and exits with an error when there is a problem, for the
 //! monitoring of the server.
 
 mod checks;
+mod panel;
 
 use std::future::Future;
 use std::pin::Pin;
@@ -23,10 +24,11 @@ use laravel::console::{Console, command};
 use laravel::db::{self, Values, col};
 use laravel::prelude::*;
 use laravel::time::{Timestamp, ToSpan};
-use ptah::{Action, Gate, GateFuture, JsonRow, Notification, Plugin, PluginRegistry, Screen, Widget};
+use ptah::{Action, Gate, GateFuture, JsonRow, Notification, Panel, Plugin, PluginRegistry, Screen, Widget};
 use serde_json::{Map, Value, json};
 
 pub(crate) const CHECKS: &str = "ptah_health_checks";
+pub(crate) const HISTORY: &str = "ptah_health_history";
 const MESSAGE_SIZE: usize = 500;
 /// The minutes the schedule may be silent, and a job may wait.
 pub(crate) const LATE: i64 = 10;
@@ -35,13 +37,13 @@ const OWN: [&str; 10] = ["database", "queue", "disk", "storage", "cache", "migra
 
 laravel::db::migrations!(fn health_migrations = "database/migrations");
 
-type Answer = Pin<Box<dyn Future<Output = laravel::Result<String>> + Send>>;
+type Ran = Pin<Box<dyn Future<Output = laravel::Result<String>> + Send>>;
 
 #[derive(Clone)]
 struct Check {
     name: String,
     label: String,
-    run: Arc<dyn Fn() -> Answer + Send + Sync>,
+    run: Arc<dyn Fn() -> Ran + Send + Sync>,
 }
 
 /// The plugin.
@@ -167,7 +169,9 @@ impl Plugin for Health {
         let mut plugin = self.clone();
         plugin.portuguese = r.locale() == "pt_BR";
         let screen =
-            Screen::new("ptah-health", CHECKS).page("/ptah-health").label(plugin.title()).icon("bx bx-pulse").gate(Administrators).default_config(plugin.config());
+            Screen::new("ptah-health", CHECKS).page("/ptah-health").label(plugin.title()).icon("bx bx-pulse").gate(Administrators).default_config(plugin.config()).panel(
+                Panel::new(panel::show).action(plugin.say("Check now", "Verificar agora"), || async { store(&all().await).await }),
+            );
         let card = Widget::stat(plugin.say("Health: problems", "Saúde: problemas")).link("/ptah-health").cache(0).gate(Administrators).stat_from(problems);
         let _ = PLUGIN.set(plugin);
 
@@ -202,11 +206,19 @@ async fn problems() -> laravel::Result<(f64, Option<&'static str>)> {
     Ok((n as f64, Some(if n > 0 { "danger" } else { "success" })))
 }
 
-/// The answer of a check.
+/// What a check found: a value for the card, which may be empty, and a text that explains it.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct Answer {
+    value: String,
+    text: String,
+}
+
+/// The result of a check.
 #[derive(Debug, Clone)]
 struct Outcome {
     name: String,
     label: String,
+    value: String,
     message: String,
     problem: bool,
 }
@@ -221,7 +233,7 @@ impl Outcome {
 /// goes to the log.
 #[derive(Debug)]
 pub(crate) enum Wrong {
-    Problem(String),
+    Problem(Answer),
     Error(laravel::Error),
 }
 
@@ -231,33 +243,35 @@ impl<E: Into<laravel::Error>> From<E> for Wrong {
     }
 }
 
-async fn look(name: &str, label: &str, run: impl Future<Output = Result<String, Wrong>>) -> Outcome {
+async fn look(name: &str, label: &str, run: impl Future<Output = Result<Answer, Wrong>>) -> Outcome {
     let plugin = plugin();
-    let (message, problem) = match tokio::time::timeout(Duration::from_secs(10), run).await {
-        Ok(Ok(message)) => (message, false),
-        Ok(Err(Wrong::Problem(message))) => (message, true),
+    let unknown = |text: &str| Answer { value: String::new(), text: text.to_owned() };
+    let (found, problem) = match tokio::time::timeout(Duration::from_secs(10), run).await {
+        Ok(Ok(found)) => (found, false),
+        Ok(Err(Wrong::Problem(found))) => (found, true),
         Ok(Err(Wrong::Error(error))) => {
             tracing::warn!(check = name, %error, "ptah: a health check failed");
-            (plugin.say("It could not be checked. The log says why.", "Não foi possível verificar. O motivo está no log.").to_owned(), true)
+            (unknown(plugin.say("It could not be checked. The log says why.", "Não foi possível verificar. O motivo está no log.")), true)
         }
-        Err(_) => (plugin.say("It did not finish in 10 seconds.", "Não terminou em 10 segundos.").to_owned(), true),
+        Err(_) => (unknown(plugin.say("It did not finish in 10 seconds.", "Não terminou em 10 segundos.")), true),
     };
-    let message: String = message.replace('\0', "").trim().chars().take(MESSAGE_SIZE).collect();
-    Outcome { name: name.into(), label: label.into(), message, problem }
+    let message: String = found.text.replace('\0', "").trim().chars().take(MESSAGE_SIZE).collect();
+    Outcome { name: name.into(), label: label.into(), value: found.value, message, problem }
 }
 
 /// Runs every check, in the order of the screen.
 async fn all() -> Vec<Outcome> {
     let plugin = plugin();
     let mut out = Vec::new();
-    for (name, label, run) in plugin.own() {
+    for (name, label, _, run) in plugin.own() {
         if plugin.watches(name) {
             out.push(look(name, label, run).await);
         }
     }
     for check in &plugin.checks {
         // An error of the application is its message.
-        let run = async { (check.run)().await.map_err(|error| Wrong::Problem(error.to_string())) };
+        let text = |text: String| Answer { value: String::new(), text };
+        let run = async { (check.run)().await.map(text).map_err(|error| Wrong::Problem(text(error.to_string()))) };
         out.push(look(&check.name, &check.label, run).await);
     }
     out
@@ -297,7 +311,7 @@ async fn silent() -> laravel::Result<()> {
         .update(Values::new().set("status", "problem").set("message", message.clone()).set("changed_at", at(now)))
         .await?;
     if changed > 0 {
-        tell(&Outcome { name: "schedule".into(), label: plugin.schedule_label(), message, problem: true }).await;
+        tell(&Outcome { name: "schedule".into(), label: plugin.schedule_label(), value: String::new(), message, problem: true }).await;
     }
     Ok(())
 }
@@ -313,6 +327,7 @@ async fn store(results: &[Outcome]) -> laravel::Result<()> {
                 .set("name", r.name.clone())
                 .set("label", r.label.clone())
                 .set("status", r.status())
+                .set("value", r.value.clone())
                 .set("message", r.message.clone())
                 .set("checked_at", at(now))
                 .set("changed_at", at(now));
@@ -328,13 +343,14 @@ async fn store(results: &[Outcome]) -> laravel::Result<()> {
             .await?;
         db::table(CHECKS)
             .filter(col("name").eq(r.name.clone()))
-            .update(Values::new().set("label", r.label.clone()).set("message", r.message.clone()).set("checked_at", at(now)))
+            .update(Values::new().set("label", r.label.clone()).set("value", r.value.clone()).set("message", r.message.clone()).set("checked_at", at(now)))
             .await?;
         // The first run of the schedule is not news.
         if changed > 0 && (r.problem || line.get("checked_at").is_some_and(|v| !v.is_null())) {
             tell(r).await;
         }
     }
+    panel::remember(results).await?;
     // The checks that are gone.
     for JsonRow(line) in &stored {
         let name = text(line, "name");
@@ -366,7 +382,7 @@ async fn alive_now() -> laravel::Result<Option<Outcome>> {
     let line = db::table(CHECKS).filter(col("name").eq("schedule")).first::<JsonRow>().await?;
     Ok(line.map(|JsonRow(line)| {
         let text = |field: &str| line.get(field).and_then(Value::as_str).unwrap_or_default().to_owned();
-        Outcome { name: "schedule".into(), label: plugin().schedule_label(), message: text("message"), problem: text("status") != "ok" }
+        Outcome { name: "schedule".into(), label: plugin().schedule_label(), value: String::new(), message: text("message"), problem: text("status") != "ok" }
     }))
 }
 
@@ -381,7 +397,7 @@ pub async fn health(
     let plugin = plugin();
     let mut results = all().await;
     if scheduled && plugin.watches("schedule") {
-        results.push(Outcome { name: "schedule".into(), label: plugin.schedule_label(), message: plugin.say("Running.", "Rodando.").into(), problem: false });
+        results.push(Outcome { name: "schedule".into(), label: plugin.schedule_label(), value: String::new(), message: plugin.say("Running.", "Rodando.").into(), problem: false });
     }
     let mut stored = store(&results).await;
     if stored.is_ok() && !scheduled && plugin.watches("schedule") {
@@ -408,9 +424,9 @@ mod tests {
 
     #[tokio::test]
     async fn answers() {
-        let well = look("x", "X", async { Ok(" fine ".into()) }).await;
+        let well = look("x", "X", async { Ok(Answer { value: "1".into(), text: " fine ".into() }) }).await;
         assert_eq!((well.message.as_str(), well.status()), ("fine", "ok"));
-        let wrong = look("x", "X", async { Err(Wrong::Problem("a".repeat(600))) }).await;
+        let wrong = look("x", "X", async { Err(Wrong::Problem(Answer { value: String::new(), text: "a".repeat(600) })) }).await;
         assert_eq!((wrong.message.len(), wrong.status()), (500, "problem"));
         // What is unexpected goes to the log, not to the screen.
         let hidden = look("x", "X", async { Err(laravel::Error::msg("password=secret").into()) }).await;

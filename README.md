@@ -531,8 +531,10 @@ PtahServiceProvider::new().plugin(ptah_health::Health::new())
 ```
 
 It watches the application. For a MASTER (or for everyone, with the permissions module off and
-`PTAH_STRUCTURE_EDITOR=true`), a screen at `/ptah-health` has a line for each check, and a card on the dashboard counts
-the problems. Run `laravel migrate` after you add it, and keep the schedule running.
+`PTAH_STRUCTURE_EDITOR=true`), a screen at `/ptah-health` has a card for each check, with its value and its last
+24 hours, and a card on the dashboard counts the problems. Run `laravel migrate` after you add it, and keep the
+schedule running. The screen needs `@ptah-ui/kit` 0.6.0 and the page `Ptah/Panel`, which `laravel ptah:install`
+writes in a project that does not have it.
 
 | Check | It is a problem when |
 | --- | --- |
@@ -546,8 +548,8 @@ the problems. Run `laravel migrate` after you add it, and keep the schedule runn
 | `certificate` | The one of an https `APP_URL` is not accepted, or expires in less than 15 days |
 | `webhooks` | A delivery failed in the last 24 hours, with the webhooks plugin in use |
 
-- **When.** The schedule runs them every 5 minutes and stores the last result. The screen only reads it, and says when
-  each check ran. A schedule that stopped cannot tell, so the screen and the card look at it when they open.
+- **When.** The schedule runs them every 5 minutes and stores the last result, and 24 hours of history. The
+  screen only reads them, and asks again every minute. "Check now" runs the checks. A schedule that stopped cannot tell, so the screen and the card look at it when they open.
 - **Notices.** The MASTERs get one notification when a check goes wrong, and one when it is back.
 - **Monitoring.** `ptah:health` runs the checks now, prints them, and exits with 1 when there is a problem.
 - **Your own.** An error is a problem, and its text appears on the screen. A check has 10 seconds:
@@ -586,6 +588,21 @@ impl RecordListener for Audit {
     }
 }
 ```
+
+A screen may be a **panel**: cards in place of the listing, drawn by the page `Ptah/Panel`. Whoever reads the screen
+sees it.
+
+```rust
+Screen::new("printers", "printers").panel(
+    Panel::new(|| async {
+        let card = PanelCard { key: "a1".into(), label: "Warehouse".into(), tone: Tone::Danger, value: "Offline".into(), ..Default::default() };
+        Ok(PanelView { title: "1 problem".into(), tone: Tone::Danger, checked_at: Some(laravel::now().timestamp()), cards: vec![card] })
+    })
+    .action("Check now", || async { check_printers().await }),
+)
+```
+
+What is wrong comes first, and `history` draws bars.
 
 - **Names.** Two plugins that register the same name stop the application at the start, with the name of both.
   What the application registers replaces what a plugin registers.
@@ -1077,6 +1094,7 @@ SQLite.
   (`@ptah-ui/kit` 0.4).
 - **0.7.x** — still Laravel for Rust 0.7 or newer; entering as another user (`@ptah-ui/kit` 0.5).
 - **0.8.x** — still Laravel for Rust 0.7 or newer; MySQL.
+- **0.9.x** — still Laravel for Rust 0.7 or newer; plugins and panels (`@ptah-ui/kit` 0.6).
 - **1.0** — when Laravel for Rust leaves beta.
 
 Depend on `laravel-rust-ptah = "0.9"` (not an exact `=0.9.0`: `ptah:upgrade-check` warns about it).

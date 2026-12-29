@@ -47,6 +47,8 @@ pub struct Screen {
     pub(crate) unhashed: Vec<String>,
     /// A pagina Inertia que desenha a tela (padrao `Ptah/Crud`): `.component("Hub/Agents")`.
     pub(crate) component: Option<String>,
+    /// What the page shows in place of the listing: `.panel(..)`.
+    pub(crate) panel: Option<crate::panel::Panel>,
     /// A config da tela enquanto `crud_configs` nao tem uma: `.default_config(json!({..}))`.
     pub(crate) defaults: Option<Value>,
 }
@@ -70,6 +72,7 @@ impl Screen {
             hidden: Vec::new(),
             unhashed: Vec::new(),
             component: None,
+            panel: None,
             defaults: None,
         }
     }
@@ -193,6 +196,14 @@ impl Screen {
     pub fn component(mut self, name: &str) -> Self {
         self.component = Some(name.trim().to_owned()).filter(|n| !n.is_empty());
         self
+    }
+
+    /// Makes the screen a panel, drawn by the page `Ptah/Panel` that `ptah:install` writes. The table,
+    /// the gate, and the menu of the screen stay as they are.
+    #[must_use]
+    pub fn panel(mut self, panel: crate::panel::Panel) -> Self {
+        self.panel = Some(panel);
+        self.component("Ptah/Panel")
     }
 }
 

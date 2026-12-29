@@ -165,6 +165,9 @@ pub async fn install(
         // O painel de exportacoes (a exportacao em fila), em /ptah/exports.
         let exports = root.join("resources").join("js").join("pages").join("Ptah").join("Exports.tsx");
         report(console, "resources/js/pages/Ptah/Exports.tsx", place(&exports, EXPORTS_PAGE, &[])?);
+        // The panels of the plugins.
+        let panel = root.join("resources").join("js").join("pages").join("Ptah").join("Panel.tsx");
+        report(console, "resources/js/pages/Ptah/Panel.tsx", place(&panel, PANEL_PAGE, &[])?);
         // As telas de administracao dos modulos de empresas e permissoes (so respondem com eles ligados).
         let admin = root.join("resources").join("js").join("pages").join("Ptah").join("Admin");
         for (name, component, extra) in ADMIN_PAGES {
@@ -257,6 +260,7 @@ pub(crate) fn generated_files(root: &Path) -> Vec<(String, std::path::PathBuf, S
     out.push(("resources/js/ptah/layout.tsx".into(), root.join("resources").join("js").join("ptah").join("layout.tsx"), LAYOUT_FILE.to_owned(), vec![LAYOUT_FILE_V1.to_owned()]));
     out.push(("resources/js/pages/Ptah/Crud.tsx".into(), pages.join("Crud.tsx"), CRUD_PAGE.to_owned(), vec![CRUD_PAGE_V3.to_owned(), CRUD_PAGE_V2.to_owned(), CRUD_PAGE_V1.to_owned()]));
     out.push(("resources/js/pages/Ptah/Exports.tsx".into(), pages.join("Exports.tsx"), EXPORTS_PAGE.to_owned(), Vec::new()));
+    out.push(("resources/js/pages/Ptah/Panel.tsx".into(), pages.join("Panel.tsx"), PANEL_PAGE.to_owned(), Vec::new()));
     for (name, component, extra) in ADMIN_PAGES {
         out.push((format!("resources/js/pages/Ptah/Admin/{name}.tsx"), pages.join("Admin").join(format!("{name}.tsx")), admin_page(name, component, extra), vec![admin_page_v1(name, component, extra)]));
     }
@@ -698,6 +702,25 @@ export default function Exports({ locale }: { locale?: string }) {
 Exports.layout = ptahLayout;
 "#;
 
+pub(crate) const PANEL_PAGE: &str = r#"// The page of a panel: a screen of cards that a plugin fills, such as the health of the application.
+// Written by `ptah:install`; yours to edit.
+import { PtahPageHead, PtahPanel, words } from '@ptah-ui/kit/react';
+import { ptahLayout } from '../../ptah/layout';
+
+export default function Panel({ screen, title, locale }: { screen: string; title: string; locale?: string }) {
+    const crumbs = [{ label: words(locale).dashboard, url: '/dashboard' }, { label: title }];
+
+    return (
+        <>
+            {title && <PtahPageHead title={title} crumbs={crumbs} />}
+            <PtahPanel key={screen} screen={screen} locale={locale} />
+        </>
+    );
+}
+
+Panel.layout = ptahLayout;
+"#;
+
 const ERROR_PAGES: [u16; 6] = [403, 404, 419, 429, 500, 503];
 
 /// `resources/views/errors/{status}.html`: o layout do ptah (`ptah::errors.layout`).
@@ -1055,7 +1078,7 @@ pub fn routes(channel: &mut Channels) {
         assert_eq!(names, ["Login", "ForgotPassword", "TwoFactor", "ResetPassword", "Profile", "Dashboard"]);
         assert!(LOGIN_PAGE.contains("<PtahLogin locale={locale} />") && LOGIN_PAGE.contains("preloadAnswers(answers)"));
         // O idioma vem do servidor: nenhuma pagina nova fixa o pt_BR.
-        for page in [LOGIN_PAGE, FORGOT_PAGE, TWO_FACTOR_PAGE, RESET_PAGE, PROFILE_PAGE, CRUD_PAGE, EXPORTS_PAGE, LAYOUT_FILE] {
+        for page in [LOGIN_PAGE, FORGOT_PAGE, TWO_FACTOR_PAGE, RESET_PAGE, PROFILE_PAGE, CRUD_PAGE, EXPORTS_PAGE, PANEL_PAGE, LAYOUT_FILE] {
             assert!(!page.contains("'pt_BR'") && !page.contains("\"pt_BR\""));
         }
         assert!(RESET_PAGE.contains("token={token}"));

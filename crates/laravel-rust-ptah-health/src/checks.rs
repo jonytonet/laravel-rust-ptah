@@ -13,7 +13,7 @@ use laravel::storage;
 use laravel::time::ToSpan;
 use x509_parser::prelude::{FromDer, X509Certificate};
 
-use crate::{Health, LATE, Wrong, ago};
+use crate::{Answer, Health, LATE, Wrong, ago};
 
 const SLOW_DATABASE: Duration = Duration::from_millis(500);
 /// The percent of the disk.
@@ -22,11 +22,15 @@ const CERTIFICATE_DAYS: i64 = 15;
 const WEBHOOKS: &str = "ptah_webhook_deliveries";
 const DAY: i64 = 24 * 60;
 
-type Found = Result<String, Wrong>;
+type Found = Result<Answer, Wrong>;
 type Run<'a> = Pin<Box<dyn Future<Output = Found> + Send + 'a>>;
 
-fn problem(text: impl Into<String>) -> Found {
-    Err(Wrong::Problem(text.into()))
+fn well(value: impl Into<String>, text: impl Into<String>) -> Found {
+    Ok(Answer { value: value.into(), text: text.into() })
+}
+
+fn problem(value: impl Into<String>, text: impl Into<String>) -> Found {
+    Err(Wrong::Problem(Answer { value: value.into(), text: text.into() }))
 }
 
 /// Puts the values in the `{}` of a text.
@@ -41,17 +45,17 @@ fn mark() -> String {
 }
 
 impl Health {
-    pub(crate) fn own(&self) -> Vec<(&'static str, &str, Run<'_>)> {
+    pub(crate) fn own(&self) -> Vec<(&'static str, &str, &'static str, Run<'_>)> {
         vec![
-            ("database", self.say("Database", "Banco de dados"), Box::pin(self.database())),
-            ("queue", self.say("Queue", "Fila"), Box::pin(self.queue())),
-            ("disk", self.say("Disk space", "Espaço em disco"), Box::pin(async { self.disk() })),
-            ("storage", self.say("Files", "Arquivos"), Box::pin(self.storage())),
-            ("cache", "Cache", Box::pin(self.cache())),
-            ("migrations", self.say("Migrations", "Migrações"), Box::pin(async { self.pending(&ptah::pending_migrations().await?) })),
-            ("debug", self.say("Debug mode", "Modo debug"), Box::pin(async { self.debug() })),
-            ("certificate", self.say("Certificate", "Certificado"), Box::pin(self.certificate())),
-            ("webhooks", "Webhooks", Box::pin(self.webhooks())),
+            ("database", self.say("Database", "Banco de dados"), "bx bx-data", Box::pin(self.database())),
+            ("queue", self.say("Queue", "Fila"), "bx bx-list-ul", Box::pin(self.queue())),
+            ("disk", self.say("Disk space", "Espaço em disco"), "bx bx-hdd", Box::pin(async { self.disk() })),
+            ("storage", self.say("Files", "Arquivos"), "bx bx-file", Box::pin(self.storage())),
+            ("cache", "Cache", "bx bx-chip", Box::pin(self.cache())),
+            ("migrations", self.say("Migrations", "Migrações"), "bx bx-git-branch", Box::pin(async { self.pending(&ptah::pending_migrations().await?) })),
+            ("debug", self.say("Debug mode", "Modo debug"), "bx bx-bug", Box::pin(async { self.debug() })),
+            ("certificate", self.say("Certificate", "Certificado"), "bx bx-lock-alt", Box::pin(self.certificate())),
+            ("webhooks", "Webhooks", "bx bx-broadcast", Box::pin(self.webhooks())),
         ]
     }
 
@@ -61,19 +65,20 @@ impl Health {
         let started = Instant::now();
         db::query!("SELECT 1").select().await?;
         let took = started.elapsed();
+        let value = format!("{} ms", took.as_millis());
         if took > SLOW_DATABASE {
-            return problem(fill(self.say("It took {} ms to answer.", "Levou {} ms para responder."), &[&took.as_millis()]));
+            return problem(value, fill(self.say("It took {} ms to answer.", "Levou {} ms para responder."), &[&took.as_millis()]));
         }
-        Ok(fill(self.say("It answered in {} ms.", "Respondeu em {} ms."), &[&took.as_millis()]))
+        well(value, fill(self.say("It answered in {} ms.", "Respondeu em {} ms."), &[&took.as_millis()]))
     }
 
     async fn queue(&self) -> Found {
         let config = &laravel::config().queue;
         let mut waiting = 0;
-        let mut well = self.say("No job is late.", "Nenhuma tarefa atrasada.");
+        let (mut value, mut text) = ("0", self.say("No job is late.", "Nenhuma tarefa atrasada."));
         match config.connections.get(&config.default) {
             Some(ConnectionConfig::Sync | ConnectionConfig::Discard) => {
-                well = self.say("This connection keeps no jobs.", "Esta conexão não guarda tarefas.");
+                (value, text) = ("–", self.say("This connection keeps no jobs.", "Esta conexão não guarda tarefas."));
             }
             Some(ConnectionConfig::Database(own)) => {
                 // By the time a job could start: the framework tells when it was sent, and a delayed
@@ -95,11 +100,15 @@ impl Health {
                             waiting = sizes.pending.try_into().unwrap_or_default();
                         }
                     }
-                    _ => well = self.say("This connection does not tell for how long a job waits.", "Esta conexão não informa há quanto tempo uma tarefa espera."),
+                    _ => {
+                        (value, text) =
+                            ("–", self.say("This connection does not tell for how long a job waits.", "Esta conexão não informa há quanto tempo uma tarefa espera."));
+                    }
                 }
             }
         }
         let mut wrong = Vec::new();
+        let mut total = waiting;
         if waiting > 0 {
             wrong.push(fill(
                 self.say("{} waiting for more than 10 minutes: is the worker on?", "{} esperando há mais de 10 minutos: o worker está ligado?"),
@@ -118,11 +127,12 @@ impl Health {
             if connection.schema().has_table(&own.table).await? {
                 let count = failed.filter(col("failed_at").ge(ago(DAY)?)).count().await?;
                 if count > 0 {
+                    total += count;
                     wrong.push(fill(self.say("{} failed in the last 24 hours.", "{} com falha nas últimas 24 horas."), &[&count]));
                 }
             }
         }
-        if wrong.is_empty() { Ok(well.to_owned()) } else { problem(wrong.join(" ")) }
+        if wrong.is_empty() { well(value, text) } else { problem(total.to_string(), wrong.join(" ")) }
     }
 
     fn disk(&self) -> Found {
@@ -135,7 +145,8 @@ impl Health {
     fn room(&self, free: u64, total: u64) -> Found {
         let percent = if total > 0 { free as f64 * 100.0 / total as f64 } else { 0.0 };
         let text = fill(self.say("{} GB free, {}% of the disk.", "{} GB livres, {}% do disco."), &[&(free >> 30), &percent.floor()]);
-        if percent < LEAST_FREE { problem(text) } else { Ok(text) }
+        let value = format!("{} GB", free >> 30);
+        if percent < LEAST_FREE { problem(value, text) } else { well(value, text) }
     }
 
     async fn storage(&self) -> Found {
@@ -146,9 +157,9 @@ impl Health {
         let read = disk.get(&path).await;
         disk.delete(&path).await?;
         if read?.as_ref() != mark.as_bytes() {
-            return problem(self.say("A file came back different.", "Um arquivo voltou diferente."));
+            return problem("", self.say("A file came back different.", "Um arquivo voltou diferente."));
         }
-        Ok(self.say("A file was written, read, and deleted.", "Um arquivo foi gravado, lido e apagado.").to_owned())
+        well("", self.say("A file was written, read, and deleted.", "Um arquivo foi gravado, lido e apagado."))
     }
 
     async fn cache(&self) -> Found {
@@ -156,40 +167,41 @@ impl Health {
         let key = format!("ptah.health.{mark}");
         cache::put(&key, &mark, 1.minutes()).await?;
         if cache::pull::<String>(&key).await?.as_ref() != Some(&mark) {
-            return problem(self.say("What was written did not come back.", "O que foi gravado não voltou."));
+            return problem("", self.say("What was written did not come back.", "O que foi gravado não voltou."));
         }
-        Ok(self.say("A value was written and read.", "Um valor foi gravado e lido.").to_owned())
+        well("", self.say("A value was written and read.", "Um valor foi gravado e lido."))
     }
 
     fn pending(&self, names: &[String]) -> Found {
         if names.is_empty() {
-            return Ok(self.say("All of them ran.", "Todas rodaram.").to_owned());
+            return well("0", self.say("All of them ran.", "Todas rodaram."));
         }
         let more = if names.len() > 3 { "..." } else { "" };
         let first = names[..names.len().min(3)].join(", ");
-        problem(fill(self.say("{} to run: {}{}", "{} por rodar: {}{}"), &[&names.len(), &first, &more]))
+        problem(names.len().to_string(), fill(self.say("{} to run: {}{}", "{} por rodar: {}{}"), &[&names.len(), &first, &more]))
     }
 
     fn debug(&self) -> Found {
         let app = &laravel::config().app;
         if !app.debug {
-            return Ok(self.say("Off.", "Desligado.").to_owned());
+            return well(self.say("Off", "Desligado"), self.say("An error page shows no details.", "Uma página de erro não mostra detalhes."));
         }
+        let on = self.say("On", "Ligado");
         if matches!(app.env, Environment::Production) {
-            return problem(self.say(
-                "APP_DEBUG is on in production: an error page shows data and code.",
-                "APP_DEBUG está ligado em produção: uma página de erro mostra dados e código.",
-            ));
+            return problem(
+                on,
+                self.say("APP_DEBUG is on in production: an error page shows data and code.", "APP_DEBUG está ligado em produção: uma página de erro mostra dados e código."),
+            );
         }
-        Ok(self.say("On, outside of production.", "Ligado, fora de produção.").to_owned())
+        well(on, self.say("It is on, outside of production.", "Está ligado, fora de produção."))
     }
 
     async fn certificate(&self) -> Found {
         let address = laravel::config().app.url.to_string();
         let Some(url) = reqwest::Url::parse(&address).ok().filter(|url| url.scheme() == "https") else {
-            return Ok(self.say("APP_URL does not use https.", "APP_URL não usa https.").to_owned());
+            return well("–", self.say("APP_URL does not use https.", "APP_URL não usa https."));
         };
-        let refused = || problem(self.say("It was not accepted, or the address did not answer.", "Não foi aceito, ou o endereço não respondeu."));
+        let refused = || problem("", self.say("It was not accepted, or the address did not answer.", "Não foi aceito, ou o endereço não respondeu."));
         // Only the certificate matters: neither a redirect nor the answer of the page.
         let client = reqwest::Client::builder().tls_info(true).no_proxy().redirect(reqwest::redirect::Policy::none()).timeout(Duration::from_secs(5)).build()?;
         let Ok(answer) = client.head(url).send().await else { return refused() };
@@ -202,18 +214,19 @@ impl Health {
     fn expires(&self, end: i64, now: i64) -> Found {
         let days = (end - now) / 86400;
         let text = fill(self.say("It expires in {} days.", "Vence em {} dias."), &[&days]);
-        if days < CERTIFICATE_DAYS { problem(text) } else { Ok(text) }
+        let value = fill(self.say("{} days", "{} dias"), &[&days]);
+        if days < CERTIFICATE_DAYS { problem(value, text) } else { well(value, text) }
     }
 
     async fn webhooks(&self) -> Found {
         if !db::default_connection()?.schema().has_table(WEBHOOKS).await? {
-            return Ok(self.say("The plugin ptah-webhooks is not in use.", "O plugin ptah-webhooks não está em uso.").to_owned());
+            return well("–", self.say("The plugin ptah-webhooks is not in use.", "O plugin ptah-webhooks não está em uso."));
         }
         let failed = db::table(WEBHOOKS).filter(col("status").eq("failed") & col("updated_at").ge(ago(DAY)?)).count().await?;
         if failed > 0 {
-            return problem(fill(self.say("Deliveries that failed in the last 24 hours: {}.", "Entregas com falha nas últimas 24 horas: {}."), &[&failed]));
+            return problem(failed.to_string(), fill(self.say("Deliveries that failed in the last 24 hours: {}.", "Entregas com falha nas últimas 24 horas: {}."), &[&failed]));
         }
-        Ok(self.say("No delivery failed in the last 24 hours.", "Nenhuma entrega com falha nas últimas 24 horas.").to_owned())
+        well("0", self.say("No delivery failed in the last 24 hours.", "Nenhuma entrega com falha nas últimas 24 horas."))
     }
 }
 
@@ -223,8 +236,8 @@ mod tests {
 
     fn text(found: Found) -> (String, bool) {
         match found {
-            Ok(text) => (text, false),
-            Err(Wrong::Problem(text)) => (text, true),
+            Ok(found) => (found.text, false),
+            Err(Wrong::Problem(found)) => (found.text, true),
             Err(Wrong::Error(error)) => panic!("{error}"),
         }
     }

@@ -240,11 +240,27 @@ fn ui_package(root: &Path) -> Vec<Value> {
     out
 }
 
+/// A plugin has a panel, and the project has the pages of ptah without the one that draws it.
+fn panel_page(root: &Path) -> Vec<Value> {
+    let pages = root.join("resources").join("js").join("pages").join("Ptah");
+    let missing = ["tsx", "vue"].iter().any(|extension| pages.join(format!("Crud.{extension}")).exists() && !pages.join(format!("Panel.{extension}")).exists());
+    if !missing || !crate::screens::all().iter().any(|screen| screen.panel.is_some()) {
+        return Vec::new();
+    }
+    vec![finding(
+        "panel_page",
+        "warn",
+        "a plugin has a panel, and the page that draws it (resources/js/pages/Ptah/Panel) is missing".to_owned(),
+        "npm install @ptah-ui/kit@latest (0.6.0 or newer), laravel ptah:install, then npm run build",
+    )]
+}
+
 pub(crate) async fn inspect(root: &Path) -> Vec<Value> {
     let mut out = Vec::new();
     out.extend(env_check(root));
     out.extend(ui_package(root));
     out.extend(generated_check(root));
+    out.extend(panel_page(root));
     out.extend(preferences_fk().await);
     out.extend(check_migrations(root));
     out.extend(structure_editor());
