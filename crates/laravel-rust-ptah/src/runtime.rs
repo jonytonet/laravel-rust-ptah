@@ -1838,6 +1838,14 @@ impl Runtime {
             }
     }
 
+    /// Todas as colunas que a pessoa pode ler, tambem as que ela tirou da listagem.
+    fn readable_columns(&mut self) -> Vec<Col> {
+        let chosen = std::mem::take(&mut self.columns);
+        let cols: Vec<Col> = self.visible_columns().into_iter().filter(|c| c.kind != "password").cloned().collect();
+        self.columns = chosen;
+        cols
+    }
+
     /// Uma linha por campo, uma celula por registro, na ordem dos ids. Os ids vem do cliente: sao
     /// lidos pela consulta da listagem. None: nao sao de 2 a 10 registros dela.
     pub async fn comparison(&mut self, given: &[Value]) -> laravel::Result<Option<Value>> {
@@ -1861,10 +1869,7 @@ impl Runtime {
             return Ok(None);
         }
 
-        // Todas as colunas que a pessoa pode ler, tambem as que ela tirou da listagem.
-        let chosen = std::mem::take(&mut self.columns);
-        let cols: Vec<Col> = self.visible_columns().into_iter().filter(|c| c.kind != "password").cloned().collect();
-        self.columns = chosen;
+        let cols = self.readable_columns();
         let shown = self.relation_values(&cols, &rows).await?;
         let mut fields = Vec::new();
         for c in &cols {
@@ -1879,6 +1884,38 @@ impl Runtime {
         }
         let records: Vec<Value> = rows.iter().map(|r| json!({ "id": r.get("id") })).collect();
         Ok(Some(json!({ "records": records, "fields": fields })))
+    }
+
+    /// O que a tela responde a busca da barra do topo: a busca dela, na consulta dela, em texto
+    /// (id, titulo, detalhe). Os mais novos primeiro.
+    pub(crate) async fn search_hits(&mut self, term: &str, limit: u64) -> laravel::Result<Vec<(Value, String, String)>> {
+        self.search = term.to_owned();
+        let key = format!("{}.id", self.cfg.table);
+        let found = self.base_query().await?.order_by(col(key).desc()).limit(limit).get::<JsonRow>().await?;
+        let rows: Vec<Map<String, Value>> = found.into_iter().map(|JsonRow(r)| self.visible_row(r)).collect();
+        let cols: Vec<Col> = self
+            .readable_columns()
+            .into_iter()
+            .filter(|c| c.field != "id" && !matches!(c.kind.as_str(), "boolean" | "image" | "file") && !matches!(c.renderer.as_deref(), Some("boolean" | "image")))
+            .collect();
+        let shown = self.relation_values(&cols, &rows).await?;
+        let mut hits = Vec::new();
+        for (i, row) in rows.iter().enumerate() {
+            let id = row.get("id").cloned().unwrap_or(Value::Null);
+            let mut texts: Vec<String> = cols
+                .iter()
+                .map(|c| {
+                    let raw = row.get(&c.field).cloned().unwrap_or(Value::Null);
+                    let display = shown.get(&c.field).and_then(|v| v[i].clone()).unwrap_or(raw);
+                    crate::global_search::cell_text(&render::cell(c, &display, row))
+                })
+                .filter(|text| !matches!(text.as_str(), "" | "—" | "-"))
+                .take(3)
+                .collect();
+            let title = if texts.is_empty() { format!("#{}", scalar_text(&id)) } else { texts.remove(0) };
+            hits.push((id, title, texts.join(" · ")));
+        }
+        Ok(hits)
     }
 
     // ── Acoes em massa ──────────────────────────────────────────────────────

@@ -31,7 +31,7 @@ pub(crate) async fn screen_config(key: &str, request: &Request) -> laravel::Resu
 }
 
 /// A query string como o `$request->query()` do PHP (`filters[status]=a` vira um mapa).
-fn query(request: &Request) -> Value {
+pub(crate) fn query(request: &Request) -> Value {
     qs::listify(qs::parse(request.uri().query().unwrap_or_default()))
 }
 

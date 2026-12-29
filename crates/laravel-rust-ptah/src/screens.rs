@@ -24,6 +24,8 @@ pub struct Screen {
     pub icon: Option<String>,
     /// Aparece no menu (driver `config`) quando tem pagina. Padrao: sim.
     pub in_menu: bool,
+    /// Os registros entram na busca da barra do topo (Ctrl+K): `.global_search()`.
+    pub(crate) global_search: bool,
     /// Os hooks do ciclo de vida (`ptah::CrudHooks`): antes/depois de criar, editar, excluir.
     pub hooks: Option<Arc<dyn CrudHooks>>,
     /// Grava o historico de alteracoes da tabela (o `use RecordsHistory` do model no PHP):
@@ -55,6 +57,7 @@ impl Screen {
             label: None,
             icon: None,
             in_menu: true,
+            global_search: false,
             hooks: None,
             history: false,
             attachments: false,
@@ -121,6 +124,14 @@ impl Screen {
     #[must_use]
     pub fn hide_from_menu(mut self) -> Self {
         self.in_menu = false;
+        self
+    }
+
+    /// Poe os registros da tela na busca da barra do topo (Ctrl+K), com `PTAH_GLOBAL_SEARCH=true`:
+    /// o `->globalSearch()` do PHP. A tela precisa de uma pagina (`.page()`).
+    #[must_use]
+    pub fn global_search(mut self) -> Self {
+        self.global_search = true;
         self
     }
 

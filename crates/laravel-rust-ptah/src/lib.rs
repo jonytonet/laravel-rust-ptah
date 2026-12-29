@@ -67,6 +67,7 @@ mod forge;
 mod forge_gen;
 mod form;
 mod gate;
+mod global_search;
 mod hooks;
 mod install;
 // F5-B: a stack Vue do ptah:install / ptah:forge.

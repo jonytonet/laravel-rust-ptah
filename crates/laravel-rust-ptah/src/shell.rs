@@ -76,7 +76,7 @@ pub(crate) async fn menu_payload(request: &Request, user: Option<&Value>, path: 
         menu::mark_active(&mut data, path);
     }
 
-    Ok(json!({
+    let mut payload = json!({
         "data": data,
         "flat": flat,
         "personal": {
@@ -88,7 +88,11 @@ pub(crate) async fn menu_payload(request: &Request, user: Option<&Value>, path: 
         "jump": jump,
         "brand": brand(),
         "shell": shell_extras(request, user).await?,
-    }))
+    });
+    if settings.global_search && user.is_some() {
+        payload["search"] = json!({ "url": crate::global_search::URL });
+    }
+    Ok(payload)
 }
 
 /// A barra do topo (`StackPage::shell`): o seletor de empresa (modulo de empresas), o sino (o
@@ -251,6 +255,7 @@ pub(crate) fn routes(route: &mut Router) {
     route.get("/ptah/api/menu", menu);
     route.get("/ptah/api/me", me);
     route.put(PERSONAL_URL, save_personal);
+    route.get(crate::global_search::URL, crate::global_search::index);
     // O sino (a central de notificacoes; desligada: `enabled: false` e as acoes 404).
     route.get("/ptah/api/notifications", crate::notification::bell::index);
     route.post("/ptah/api/notifications/read-all", crate::notification::bell::read_all);

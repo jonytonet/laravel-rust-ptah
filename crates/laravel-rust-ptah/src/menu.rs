@@ -54,12 +54,16 @@ pub struct MenuConfig {
     /// Com quantos links o campo aparece (ou assim que um link estiver dentro de um grupo).
     #[env("PTAH_SIDEBAR_JUMP_MIN", default = 8)]
     pub jump_min: u64,
+    /// A busca da barra do topo (Ctrl+K): os links do menu e os registros das telas com
+    /// `.global_search()`.
+    #[env("PTAH_GLOBAL_SEARCH", default = false)]
+    pub global_search: bool,
 }
 
 impl MenuConfig {
     /// Os padroes do ptah PHP (para os testes e para antes do config existir).
     pub fn defaults() -> Self {
-        Self { driver: "config".into(), cache: true, cache_ttl: 300, max_depth: 4, personal: false, jump: true, jump_min: 8 }
+        Self { driver: "config".into(), cache: true, cache_ttl: 300, max_depth: 4, personal: false, jump: true, jump_min: 8, global_search: false }
     }
 }
 
