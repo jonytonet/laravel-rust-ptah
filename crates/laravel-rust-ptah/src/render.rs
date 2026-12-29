@@ -73,6 +73,12 @@ pub fn cell(col: &Col, value: &Value, row: &Map<String, Value>) -> String {
         }
     }
 
+    // A listagem mostra o texto de um formatado, nunca as tags (1.73.0).
+    if col.kind == "richtext" && let Value::String(html) = &shown {
+        let short = renderer.is_empty() && helper.is_empty() && col.get("_wholeText").is_none();
+        shown = Value::String(if short { crate::rich_text::excerpt(html) } else { crate::rich_text::text(html) });
+    }
+
     let rendered = apply(col, &shown, row, &helper);
 
     let icon = col.text("colsCellIcon");

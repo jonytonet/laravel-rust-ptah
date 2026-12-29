@@ -256,6 +256,9 @@ pub fn cell(c: &Col, row: &Map<String, Value>) -> Cell {
         Value::Array(_) | Value::Object(_) => Cell::Text(value.to_string()),
         _ => {
             let text = scalar_text(&value);
+            if c.kind == "richtext" {
+                return Cell::Text(crate::rich_text::text(&text));
+            }
             if let Some((label, _)) = c.options.as_ref().and_then(|o| o.iter().find(|(_, v)| *v == text)) {
                 return Cell::Text(label.clone());
             }

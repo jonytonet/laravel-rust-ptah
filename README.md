@@ -267,6 +267,9 @@ The listing engine reads the same `crud_configs` keys as PHP and answers the sam
 - **Tabs with a count.** `"tabs": [{"key": "late", "label": "Late", "color": "danger", "filters": [{"field":
   "due", "operator": "<", "value": "{today}"}]}]` puts tabs over the listing: "All 40, Late 3". From the
   command line: `--tab="late:label=Late:color=danger:where=due < {today};status IN open,partial"`.
+- **Formatted text.** `"colsTipo": "richtext"` draws an editor (bold, headings, lists, links). The server
+  writes the HTML again with a short list of tags, on saving and on opening; the listing and the exports
+  show the text without tags.
 - **Search everything (Ctrl+K).** `PTAH_GLOBAL_SEARCH=true` puts a button in the top bar: the screens of
   the menu, and the records of each screen that opts in, `Screen::new("clients", "clients").page("/clients").global_search()`.
 - **Compare records.** `"compare": {"enabled": true}` adds "Compare" to the bar of the selected rows: 2

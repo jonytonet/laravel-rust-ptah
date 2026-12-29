@@ -930,7 +930,7 @@ impl Runtime {
         let mut fold = false;
         for c in cols {
             let targets = self.search_targets(&c, false).await?;
-            let textual = matches!(c.kind.as_str(), "text" | "select" | "textarea" | "email" | "tel" | "url");
+            let textual = matches!(c.kind.as_str(), "text" | "select" | "textarea" | "richtext" | "email" | "tel" | "url");
             if targets.is_empty() || !(c.relation().is_some() || textual) {
                 continue;
             }
@@ -1098,7 +1098,7 @@ impl Runtime {
                 value = Value::String(filters::masked_search_value(&c, s));
             }
             let is_select = c.kind == "select";
-            let is_text_col = matches!(c.kind.as_str(), "text" | "textarea" | "email" | "tel" | "url");
+            let is_text_col = matches!(c.kind.as_str(), "text" | "textarea" | "richtext" | "email" | "tel" | "url");
             // Uma coluna number e filtro de numero (PHP 1.67.6): "4,5" era inferido como texto.
             let kind = if is_text_col {
                 Kind::Text
@@ -1346,6 +1346,7 @@ impl Runtime {
                 // Uma senha nunca vai ao navegador: nem o hash no `value` (o `html` ja e ••••••).
                 let value = if c.kind == "password" || matches!(raw, Value::Array(_) | Value::Object(_)) { Value::Null } else { raw };
                 let value = match &value {
+                    Value::String(text) if c.kind == "richtext" => Value::String(crate::rich_text::text(text)),
                     Value::String(text) if grouped && matches!(c.data_type.as_str(), "smallint" | "integer" | "bigint") => {
                         #[allow(clippy::cast_possible_truncation)]
                         text.trim().parse::<f64>().ok().map_or(value.clone(), |n| json!(n.trunc() as i64))
@@ -1873,6 +1874,10 @@ impl Runtime {
         let shown = self.relation_values(&cols, &rows).await?;
         let mut fields = Vec::new();
         for c in &cols {
+            // Lado a lado, o texto formatado vai inteiro.
+            let mut whole = c.clone();
+            whole.raw.insert("_wholeText".into(), Value::Bool(true));
+            let c = &whole;
             let mut cells = Vec::new();
             for (i, row) in rows.iter().enumerate() {
                 let raw = row.get(&c.field).cloned().unwrap_or(Value::Null);

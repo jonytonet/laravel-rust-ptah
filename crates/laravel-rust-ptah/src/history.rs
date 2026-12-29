@@ -196,6 +196,7 @@ pub(crate) fn display(v: &Value, c: &Col) -> String {
         return t(if yes { "bool_yes" } else { "bool_no" }).to_owned();
     }
     match v {
+        Value::String(s) if c.kind == "richtext" => crate::rich_text::text(s),
         Value::String(s) => s.clone(),
         Value::Number(_) | Value::Bool(_) => crate::render::php_string(v),
         other => other.to_string(),

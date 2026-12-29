@@ -42,6 +42,7 @@
                                 "enum": [
                                     "text",
                                     "textarea",
+                                    "richtext",
                                     "number",
                                     "date",
                                     "datetime",

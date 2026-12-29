@@ -268,6 +268,11 @@ pub(crate) async fn coerce(cell: &Value, c: &Col, cfg: &ScreenConfig, company: O
         return Ok((Value::Null, Some(tr("import_not_option", &[("value", &text), ("label", &label)]))));
     }
 
+    if c.kind == "richtext" {
+        let clean = crate::rich_text::clean(&text);
+        return Ok((if clean.is_empty() { Value::Null } else { Value::String(clean) }, None));
+    }
+
     if c.kind == "boolean" {
         let k = key(&text);
         return Ok(match k.as_str() {

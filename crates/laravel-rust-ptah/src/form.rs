@@ -207,6 +207,7 @@ pub(crate) fn form_data(cfg: &ScreenConfig, row: &Map<String, Value>) -> Map<Str
     if let Some(id) = row.get("id") {
         data.insert("id".into(), id.clone());
     }
+    crate::rich_text::clean_fields(cfg, &mut data);
     data
 }
 
@@ -561,6 +562,7 @@ async fn save(screen: &Screen, cfg: &ScreenConfig, request: &Request, current: O
     // `applyWriteScope`: a coluna da empresa e sempre a empresa ativa (o formulario e do cliente).
     let scope = crate::company::scope(cfg, request).await?;
     let Submission { data: mut sent, base, files } = submission(request).await?;
+    crate::rich_text::clean_fields(cfg, &mut sent);
     let writable: Vec<&Col> = cfg.form().filter(|c| c.saved()).collect();
     let files: HashMap<String, UploadedFile> =
         files.into_iter().filter(|(f, _)| writable.iter().any(|c| c.field == *f && matches!(c.kind.as_str(), "image" | "file"))).collect();

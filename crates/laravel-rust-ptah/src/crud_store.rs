@@ -19,8 +19,8 @@ use crate::listing_tabs;
 
 // ── As listas do CrudConfigEnums ─────────────────────────────────────────────
 
-pub const COLUMN_TYPES: [&str; 18] = [
-    "text", "textarea", "number", "date", "datetime", "select", "searchdropdown", "boolean", "file", "image", "color", "time", "datetime-local", "range", "email",
+pub const COLUMN_TYPES: [&str; 19] = [
+    "text", "textarea", "richtext", "number", "date", "datetime", "select", "searchdropdown", "boolean", "file", "image", "color", "time", "datetime-local", "range", "email",
     "url", "tel", "password",
 ];
 pub const RENDERERS: [&str; 18] = [
