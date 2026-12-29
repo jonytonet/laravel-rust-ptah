@@ -25,6 +25,13 @@ laravel ptah:docs column              # every column option, from the parser its
   `colsIsFilterable`, `colsRenderer` (+ `colsRenderer*`), `colsMask`, `colsSelect`, `colsRelacao` /
   `colsRelacaoExibe`, `colsSD*` (searchdropdown), `colsValidations`, `colsPermission`.
   A `cols*` key outside the known list is ignored by the runtime — the doctor names it.
+- `colsTipo` also takes `richtext` (formatted text), `repeater` (a list of lines in one JSON column, with
+  `colsRepeater: "product=Product,required; qty=Quantity,number"`) and `manytomany` (`colsPivotTable`,
+  `colsPivotForeign`, `colsPivotRelated`, with `colsSDModel` and `colsSDLabel`). `colsRelacaoLink: "clients"` turns a
+  relation into a link to `/clients?f[id]=<key>`.
+- `tabs[]` (`key`, `label`, `color`, `filters[]{field, operator, value}`) are tabs with a count over the listing;
+  `compare.enabled` compares the selected rows; `conflictCheck.enabled` (on by default) keeps two people from
+  erasing each other's changes.
 - Row actions are `cols` entries with `colsTipo: "action"` (`actionType`, `actionValue` with
   `%id%`, `actionIcon`, `actionColor`, `actionPermission`). A top-level `actions` is never read.
 - `customFilters[]` (`field`, `colsFilterType`, `defaultOperator`, `whereHas`, `aggregate`), never
@@ -39,7 +46,7 @@ laravel ptah:docs column              # every column option, from the parser its
 ## Change it
 
 - CLI (merges into the saved config, validates, `--dry-run` shows the result):
-  `laravel ptah:config products --column="field:type[:modifier][:key=value]" --action=... --filter=... --style=... --join=... --set=key=value --permission=action=gate`
+  `laravel ptah:config products --column="field:type[:modifier][:key=value]" --action=... --filter=... --style=... --join=... --tab="late:label=Late:where=due < {today}" --set=key=value --permission=action=gate`
 - The visual editor: the gear on the screen (`ptah::can_manage_config`).
 - Never write `crud_configs` with raw SQL: every save goes through the validator (same messages as
   PHP), and the engine caches nothing that a direct write would refresh.

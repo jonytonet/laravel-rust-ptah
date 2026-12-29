@@ -319,9 +319,18 @@ fn is_cpf(value: &str) -> bool {
     check(9) == d[9] && check(10) == d[10]
 }
 
+/// O CNPJ sem a pontuacao, ou `None` sem a forma de um. Desde julho de 2026 as doze primeiras
+/// posicoes aceitam letras; as duas do fim, os digitos verificadores, seguem numericas.
+pub(crate) fn bare_cnpj(value: &str) -> Option<String> {
+    let bare: String = value.chars().filter(char::is_ascii_alphanumeric).map(|c| c.to_ascii_uppercase()).collect();
+    (bare.len() == 14 && bare[12..].bytes().all(|b| b.is_ascii_digit())).then_some(bare)
+}
+
 fn is_cnpj(value: &str) -> bool {
-    let d = digits(value);
-    if d.len() != 14 || d.iter().all(|x| *x == d[0]) {
+    // Uma letra vale o codigo ASCII menos 48: "0" a "9" mantem o valor.
+    let Some(bare) = bare_cnpj(value) else { return false };
+    let d: Vec<u32> = bare.bytes().map(|b| u32::from(b - b'0')).collect();
+    if d.iter().all(|x| *x == d[0]) {
         return false;
     }
     let check = |weights: &[u32]| {
@@ -355,6 +364,12 @@ mod tests {
         assert!(!is_cpf("111.111.111-11"));
         assert!(is_cnpj("11.444.777/0001-61"));
         assert!(!is_cnpj("11.444.777/0001-62"));
+        // O CNPJ com letras: o exemplo da Receita Federal.
+        assert!(is_cnpj("12.ABC.345/01DE-35"));
+        assert!(is_cnpj("12abc34501de35"));
+        for bad in ["12.ABC.345/01DE-36", "12ABC34501DEA5", "00000000000000", "12ABC", ""] {
+            assert!(!is_cnpj(bad), "{bad}");
+        }
     }
 
     #[test]

@@ -112,7 +112,8 @@ pub(crate) fn find(target: &str) -> Option<(Arc<dyn SearchDropdownSource>, Strin
 pub fn mask(value: &str, name: &str) -> String {
     let digits: String = value.chars().filter(char::is_ascii_digit).collect();
     match name {
-        "cnpj" if digits.len() == 14 => format!("{}.{}.{}/{}-{}", &digits[..2], &digits[2..5], &digits[5..8], &digits[8..12], &digits[12..]),
+        "cnpj" => crate::validate::bare_cnpj(value)
+            .map_or_else(|| value.to_owned(), |v| format!("{}.{}.{}/{}-{}", &v[..2], &v[2..5], &v[5..8], &v[8..12], &v[12..])),
         "cpf" if digits.len() == 11 => format!("{}.{}.{}-{}", &digits[..3], &digits[3..6], &digits[6..9], &digits[9..]),
         "money" => {
             let clean: String = value.chars().filter(|c| c.is_ascii_digit() || matches!(c, ',' | '.')).collect();
@@ -138,6 +139,8 @@ mod tests {
     fn mascaras_dos_rotulos() {
         assert_eq!(mask("52998224725", "cpf"), "529.982.247-25");
         assert_eq!(mask("11444777000161", "cnpj"), "11.444.777/0001-61");
+        assert_eq!(mask("12ABC34501DE35", "cnpj"), "12.ABC.345/01DE-35");
+        assert_eq!(mask("12ABC", "cnpj"), "12ABC");
         assert_eq!(mask("11988887777", "phone"), "(11) 9 8888-7777");
         assert_eq!(mask("1133224455", "phone"), "(11) 3322-4455");
         assert_eq!(mask("1234.5", "money"), "R$ 1.234,50");

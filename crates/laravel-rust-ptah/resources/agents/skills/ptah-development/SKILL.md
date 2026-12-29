@@ -56,6 +56,15 @@ the page objects), `colsPermission` hides a column, `ptah::can(&request, "key", 
 `ptah::require_permission("key", "read")` as route middleware. `PTAH_PERMISSION_DRIVER=gate` sends the
 same questions to the app's `Gate`.
 
+## Optional features of the application
+
+- `PTAH_GLOBAL_SEARCH=true`: search everything with Ctrl+K. The records of a screen come in with `.global_search()` on the `Screen`.
+- `PTAH_CRUD_COMPARE=true`: compare the selected rows, on every screen.
+- `PTAH_IMPERSONATION=true`: a MASTER enters as another user, with a reason and an audit entry. `ptah::require_own_account` locks
+  your own sensitive pages, and `ptah::impersonator(&request)` says who is behind the request.
+- `laravel ptah:forge Entity --service` writes `src/services/<entity>.rs`: put the rules of the entity there, and the API,
+  jobs and commands share them.
+
 ## Conventions
 
 - Generated files (`ptah:forge`, `ptah:install`) are the starting point: edit them freely; the
@@ -64,7 +73,7 @@ same questions to the app's `Gate`.
 - Money in cents: `colsRendererCents`/`money_brl`; dates follow `colsRendererFormat`.
 - Text the end user sees comes from the pt_BR/en catalogs (`PTAH_LOCALE`); command output is for
   developers.
-- PostgreSQL only.
+- PostgreSQL, or MySQL 8.0 or newer. SQL that you write yourself is sent as it is.
 
 ## Diagnose instead of guessing
 

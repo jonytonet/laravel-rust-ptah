@@ -13,6 +13,19 @@ Rust leaves beta.
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-29
+
+### Fixed
+
+- **The rule `cnpj` refused a CNPJ with letters**, issued since July 2026: `12.ABC.345/01DE-35` was "invalid" in
+  the form, although the mask already took it. The labels of a search field (`colsSDMaskOne: cnpj`) show it with
+  its punctuation too.
+
+### Documentation
+
+- The skills for coding agents know the features of 0.5 to 0.8, and no longer say that only PostgreSQL works.
+- The editor completes `compare` and `conflictCheck` in the configuration of a screen.
+
 ## [0.8.0] - 2026-12-29
 
 ### Added
