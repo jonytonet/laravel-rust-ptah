@@ -4,6 +4,7 @@ use laravel::console::Console;
 use serde_json::{Map, Value};
 
 use crate::config::scalar_text;
+use crate::listing_tabs;
 
 fn yes(value: Option<&Value>, default: bool) -> bool {
     match value {
@@ -167,6 +168,13 @@ pub(crate) fn format(console: &mut Console, config: &Value, model: &str) {
             })
             .collect();
         console.table(["Type", "Table", "ON Clause", "Select", "Distinct"], rows);
+    }
+
+    // TABS
+    let tabs: Vec<[String; 1]> = listing_tabs::to_text(root.get("tabs")).lines().map(|l| [l.to_owned()]).collect();
+    if !tabs.is_empty() {
+        heading(console, &format!("=== TABS ({}) ===", tabs.len()));
+        console.table(["Tab"], tabs);
     }
 
     // PERMISSIONS

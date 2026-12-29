@@ -73,6 +73,7 @@ mod install;
 mod install_vue;
 mod lang;
 mod listing;
+mod listing_tabs;
 mod mask;
 mod menu;
 mod modules;

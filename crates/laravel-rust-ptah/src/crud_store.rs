@@ -15,6 +15,7 @@ use serde_json::{Map, Value, json};
 use crate::catalog::Catalog;
 use crate::config::scalar_text;
 use crate::request_memo;
+use crate::listing_tabs;
 
 // ── As listas do CrudConfigEnums ─────────────────────────────────────────────
 
@@ -119,6 +120,16 @@ impl ConfigError {
         e.actual = Some(table.to_owned());
         e.section = Some("joins".into());
         e
+    }
+
+    /// `invalidTab`.
+    pub fn invalid_tab(index: usize, key: &str, problem: &str) -> Self {
+        let named = if key.is_empty() { String::new() } else { format!(" \"{key}\"") };
+        let mut e = Self::new(format!("Tab {}{named}: {problem}", index + 1));
+        e.field = Some("tabs".into());
+        e.actual = Some(key.to_owned());
+        e.section = Some("tabs".into());
+        e.path(format!("$.tabs[{index}]"))
     }
 
     /// `duplicateConfiguration`.
@@ -446,6 +457,14 @@ pub fn validate_with(config: &Value, model: &str, has_table: &dyn Fn(&str) -> bo
                 return Err(ConfigError::invalid_join(&table, "Table does not exist in database").path(format!("$.joins[{index}].table")));
             }
         }
+    }
+    let mut keys: Vec<&str> = Vec::new();
+    for (index, tab) in listing_tabs::items(config.get("tabs")).into_iter().enumerate() {
+        let key = tab.get("key").and_then(Value::as_str).unwrap_or_default();
+        if let Some(problem) = listing_tabs::problem(tab).or_else(|| keys.contains(&key).then(|| "another tab has the same key".into())) {
+            return Err(ConfigError::invalid_tab(index, key, &problem));
+        }
+        keys.push(key);
     }
     if let Some(Value::Object(general)) = config.get("general") {
         validate_general(general)?;

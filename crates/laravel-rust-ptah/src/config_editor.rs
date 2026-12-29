@@ -20,6 +20,7 @@ use crate::gate::{self, Action};
 use crate::lang::{t, tr};
 use crate::render::php_truthy;
 use crate::screens::{self, Screen};
+use crate::listing_tabs;
 
 /// As listas do documento.
 const LISTS: [&str; 5] = ["columns", "customFilters", "conditionStyles", "joins", "notificationRules"];
@@ -32,12 +33,13 @@ enum Kind {
 }
 
 /// As configuracoes escalares do editor (abas Geral, Permissoes e Hooks), com o tipo.
-const SETTINGS: [(&str, Kind); 52] = [
+const SETTINGS: [(&str, Kind); 53] = [
     ("displayName", Kind::Str),
     ("displayNameSingular", Kind::Str),
     ("displayNameGender", Kind::Str),
     ("configLinkLinha", Kind::Str),
     ("urlFiltersTitle", Kind::Str),
+    ("tabsText", Kind::Str),
     ("tableClass", Kind::Str),
     ("theadClass", Kind::Str),
     ("uiCompactMode", Kind::Bool),
@@ -403,6 +405,7 @@ impl Editor {
         self.set("calendarEnd", json!(s(&calendar, "end")));
         self.set("configLinkLinha", json!(s(cfg, "configLinkLinha")));
         self.set("urlFiltersTitle", json!(cfg.get("urlFiltersTitle").and_then(Value::as_str).unwrap_or_default()));
+        self.set("tabsText", json!(listing_tabs::to_text(cfg.get("tabs"))));
         self.set("tableClass", json!(s(cfg, "tableClass")));
         self.set("theadClass", json!(s(cfg, "theadClass")));
 
@@ -982,6 +985,11 @@ impl Editor {
         put("configLinkLinha", json!(self.st("configLinkLinha")));
         let title = self.st("urlFiltersTitle").trim().to_owned();
         put("urlFiltersTitle", if title.is_empty() { Value::Null } else { json!(title) });
+        // Um texto em que ninguem mexeu mantem o que esta gravado.
+        let tabs = self.st("tabsText").trim().to_owned();
+        if tabs != listing_tabs::to_text(existing.get("tabs")).trim() {
+            put("tabs", Value::Array(listing_tabs::from_text(&tabs)));
+        }
         put("tableClass", json!(self.st("tableClass")));
         put("theadClass", json!(self.st("theadClass")));
         put("cols", Value::Array(self.fields_for_db()));
@@ -1630,7 +1638,7 @@ mod tests {
         assert_eq!(st["hookBeforeCreate"], "@X");
         assert_eq!(st["featureFormDraft"], false);
         assert_eq!(st["cacheTtl"], 300);
-        assert_eq!(st.as_object().unwrap().len(), 52);
+        assert_eq!(st.as_object().unwrap().len(), 53);
         // Sem permissionIdentifier: page + o crud.
         let e = editor(json!({"crud": "Catalog/Product"}));
         assert_eq!(e.document()["settings"]["permissionIdentifier"], "pageProduct");

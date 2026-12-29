@@ -264,6 +264,9 @@ The listing engine reads the same `crud_configs` keys as PHP and answers the sam
   `except Delivered, Cancelled`; `urlFiltersTitle` names the banner),
   advanced search, "filter by this value", saved filters. Money in cents (`colsRendererCents`) is
   filtered in currency units; `colsMaskTransform`/`colsMask` normalize what is typed.
+- **Tabs with a count.** `"tabs": [{"key": "late", "label": "Late", "color": "danger", "filters": [{"field":
+  "due", "operator": "<", "value": "{today}"}]}]` puts tabs over the listing: "All 40, Late 3". From the
+  command line: `--tab="late:label=Late:color=danger:where=due < {today};status IN open,partial"`.
 - **Link to the related record.** `"colsRelacaoLink": "clients"` turns the text of a relation into a
   link to `/clients?f[id]=<key>`. It stays plain text for a person who may not read that screen.
 - **Relations without models**: `colsRelacao` (dotted = nested), `colsRelacaoExibe`,

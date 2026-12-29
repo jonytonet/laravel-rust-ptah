@@ -10,6 +10,7 @@ use serde_json::{Map, Value, json};
 
 use crate::config_cli::parsers;
 use crate::crud_store;
+use crate::listing_tabs;
 
 /// As listas do `CrudConfigEnums` que o validador do Rust nao guarda como constante publica.
 const FILTER_TYPES: [&str; 4] = ["text", "number", "date", "select"];
@@ -36,6 +37,7 @@ pub fn crud_config_schema() -> Value {
             ("customFilters", custom_filters()),
             ("contitionStyles", styles()),
             ("joins", joins()),
+            ("tabs", tabs()),
             ("permissions", permissions()),
             ("uiPreferences", ui_preferences()),
             ("exportConfig", export_config()),
@@ -64,6 +66,36 @@ pub fn export_file_schema() -> Value {
             "route": {"type": "string", "description": "Route of a route-specific config; \"\" for the global one"},
             "config": config,
             "table": {"type": "string", "description": "The table of the screen (laravel-rust-ptah, Rust): the key of the config there"},
+        },
+    })
+}
+
+fn tabs() -> Value {
+    json!({
+        "type": "array",
+        "description": "Tabs over the listing, each with its count",
+        "items": {
+            "type": "object",
+            "required": ["key", "label", "filters"],
+            "properties": {
+                "key": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,40}$", "description": "Goes to the URL: ?tab=key"},
+                "label": {"type": "string"},
+                "icon": {"type": "string"},
+                "color": {"type": "string", "enum": listing_tabs::COLORS},
+                "filters": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "type": "object",
+                        "required": ["field"],
+                        "properties": {
+                            "field": {"type": "string"},
+                            "operator": {"type": "string", "enum": listing_tabs::OPERATORS},
+                            "value": {"description": "A value, a list for IN and NOT IN, or {today}, {today-30}, {user}"},
+                        },
+                    },
+                },
+            },
         },
     })
 }

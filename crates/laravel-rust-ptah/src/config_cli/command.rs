@@ -6,8 +6,9 @@ use serde_json::{Map, Value, json};
 use super::parsers::{self, ParsedColumn};
 use super::{resolve_table, table, wizard};
 use crate::crud_store;
+use crate::listing_tabs;
 
-pub(crate) const SECTIONS: [&str; 7] = ["columns", "actions", "filters", "styles", "joins", "general", "permissions"];
+pub(crate) const SECTIONS: [&str; 8] = ["columns", "actions", "filters", "styles", "joins", "tabs", "general", "permissions"];
 
 /// `getSectionsToProcess`: `--only`/`--skip` (virgula ou repetido); uma secao desconhecida recusa.
 pub(crate) fn sections(only: &[String], skip: &[String]) -> Result<Vec<&'static str>, String> {
@@ -184,6 +185,10 @@ fn print_summary(console: &mut Console, editing: &Editing) {
     console.line(format!("- Filters: {filters}"));
     console.line(format!("- Styles: {styles}"));
     console.line(format!("- Joins: {joins}"));
+    let tabs = listing_tabs::items(editing.config.get("tabs")).len();
+    if tabs > 0 {
+        console.line(format!("- Tabs: {tabs}"));
+    }
     console.new_line();
 }
 
@@ -204,6 +209,7 @@ pub(crate) fn declarative(
     filters: &[String],
     styles: &[String],
     joins: &[String],
+    tabs: &[String],
     sets: &[String],
     permissions: &[String],
 ) -> Result<(), String> {
@@ -248,6 +254,21 @@ pub(crate) fn declarative(
         console.info("Processing joins...");
         for definition in joins {
             editing.push("joins", Value::Object(parsers::parse_join(definition)?));
+        }
+    }
+    if sections.contains(&"tabs") && !tabs.is_empty() {
+        console.info("Processing tabs...");
+        for definition in tabs {
+            let tab = listing_tabs::parse(definition);
+            if let Some(problem) = listing_tabs::problem(&tab) {
+                return Err(format!("--tab \"{definition}\": {problem}."));
+            }
+            // A mesma chave de novo troca a aba.
+            let list = editing.list("tabs");
+            match list.iter_mut().find(|t| t.get("key") == tab.get("key")) {
+                Some(found) => *found = tab,
+                None => list.push(tab),
+            }
         }
     }
     if sections.contains(&"general") && !sets.is_empty() {
@@ -301,6 +322,9 @@ pub async fn config(
     /// Adds a JOIN: type:table:first=second:select=...
     #[arg(long)]
     join: Vec<String>,
+    /// Adds or replaces a tab over the listing: key:label=Label:color=danger:where=field = value;other IN a,b.
+    #[arg(long)]
+    tab: Vec<String>,
     /// Changes a general key: key=value.
     #[arg(long)]
     set: Vec<String>,
@@ -331,7 +355,7 @@ pub async fn config(
     /// Shows what would change, without saving.
     #[arg(long)]
     dry_run: bool,
-    /// Only these sections (comma or repeated): columns,actions,filters,styles,joins,general,permissions.
+    /// Only these sections (comma or repeated): columns,actions,filters,styles,joins,tabs,general,permissions.
     #[arg(long)]
     only: Vec<String>,
     /// Skips these sections.
@@ -382,10 +406,10 @@ pub async fn config(
     }
 
     let mut editing = Editing::new(load(&table, &route).await?);
-    let has_options = !(column.is_empty() && action.is_empty() && filter.is_empty() && style.is_empty() && join.is_empty() && set.is_empty() && permission.is_empty());
+    let has_options = !(column.is_empty() && action.is_empty() && filter.is_empty() && style.is_empty() && join.is_empty() && tab.is_empty() && set.is_empty() && permission.is_empty());
     if non_interactive || has_options {
         console.info(format!("Processing declarative configuration for {table}..."));
-        if let Err(e) = declarative(console, &mut editing, &sections, &column, &action, &filter, &style, &join, &set, &permission) {
+        if let Err(e) = declarative(console, &mut editing, &sections, &column, &action, &filter, &style, &join, &tab, &set, &permission) {
             console.error(e);
             return Ok(1);
         }
@@ -461,7 +485,7 @@ mod tests {
     #[test]
     fn secoes() {
         assert_eq!(sections(&["columns,actions".into()], &[]).unwrap(), vec!["columns", "actions"]);
-        assert_eq!(sections(&[], &["general".into(), "permissions".into()]).unwrap().len(), 5);
+        assert_eq!(sections(&[], &["general".into(), "permissions".into()]).unwrap().len(), 6);
         assert!(sections(&["bogus".into()], &[]).unwrap_err().starts_with("Unknown section(s): bogus."));
     }
 

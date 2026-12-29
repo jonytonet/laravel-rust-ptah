@@ -209,6 +209,7 @@ pub(crate) fn build(model: &str, route: &str, config: &Value) -> Value {
     };
     put("masterDetail", count("masterDetail"));
     put("bulkActions", count("bulkActions"));
+    put("tabs", count("tabs"));
     put("notifications", (!php_empty(config.get("notifications").and_then(|n| n.get("rules")))).then(|| json!(config["notifications"]["rules"].as_array().map_or(0, Vec::len))));
     // Os colsMetodoCustom sem funcao registrada: so aparecem quando ha algum.
     let warnings: Vec<String> = data

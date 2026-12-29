@@ -20,6 +20,7 @@ use crate::config::{self, Col, ScreenConfig, scalar_text};
 use crate::filters::{self, Ctx, Filter, Kind, Target};
 use crate::gate::{self, Action};
 use crate::lang::{self, t, tr};
+use crate::listing_tabs::{self, ListingTab, TabFilter};
 use crate::row::JsonRow;
 use crate::screens::{self, Screen};
 use crate::aggregate::{self, Aggregate};
@@ -110,6 +111,9 @@ pub struct Runtime {
     advanced_active: bool,
     advanced: Vec<Value>,
     pub url_filters: Map<String, Value>,
+    /// A chave da aba ativa; vazia: todas as linhas.
+    tab: String,
+    tabs: Vec<ListingTab>,
 
     // ── As preferencias ──
     columns: Map<String, Value>,
@@ -299,6 +303,8 @@ impl Runtime {
             advanced_active: false,
             advanced: Vec::new(),
             url_filters: Map::new(),
+            tab: String::new(),
+            tabs: Vec::new(),
             columns: Map::new(),
             column_order: Vec::new(),
             column_widths: Map::new(),
@@ -316,6 +322,7 @@ impl Runtime {
         runtime.load_preferences(&saved);
         runtime.init_columns();
         runtime.validate_joins().await?;
+        runtime.read_tabs().await?;
         if !restore {
             runtime.forget_listing_state();
         }
@@ -518,6 +525,11 @@ impl Runtime {
             self.quick_date = q.clone();
             self.page = 1;
         }
+        if let Some(Value::String(key)) = input.get("tab").filter(|v| v.as_str() != Some(self.tab.as_str())) {
+            // Uma aba desconhecida e "todas".
+            self.tab = if self.tabs.iter().any(|t| t.key == *key) { key.clone() } else { String::new() };
+            self.page = 1;
+        }
         // A lixeira so onde a tela a oferece (toggleTrashed recusa).
         if input.get("trashed").is_some_and(|v| config::truthy_filter(Some(v))) && !self.trashed && self.cfg.allows("restore") {
             self.trashed = true;
@@ -585,7 +597,7 @@ impl Runtime {
         } else {
             Vec::new()
         };
-        json!({
+        let mut state = json!({
             "page": self.page,
             "per_page": self.safe_per_page(),
             "sort": self.sort,
@@ -599,7 +611,76 @@ impl Runtime {
             "trashed": self.trashed,
             "advanced": advanced,
             "f": self.url_filters,
-        })
+        });
+        if !self.tabs.is_empty() {
+            state["tab"] = json!(self.tab);
+        }
+        state
+    }
+
+    // ── As abas ─────────────────────────────────────────────────────────────
+
+    /// As abas que esta pessoa pode ver. Uma sobre uma coluna que ela nao le fica de fora: o
+    /// numero contaria sobre a coluna.
+    async fn read_tabs(&mut self) -> laravel::Result<()> {
+        let config: Vec<Value> = listing_tabs::items(self.cfg.key("tabs")).into_iter().cloned().collect();
+        'tabs: for item in config {
+            let named = |key: &str| item.get(key).and_then(Value::as_str).unwrap_or_default().trim().to_owned();
+            if listing_tabs::problem(&item).is_some() || self.tabs.iter().any(|t| t.key == named("key")) {
+                continue;
+            }
+            let mut found = Vec::new();
+            for filter in listing_tabs::items(item.get("filters")) {
+                let field = filter.get("field").and_then(Value::as_str).unwrap_or_default().to_owned();
+                if self.cfg.is_hidden(&field) || self.cfg.denied.contains(&field) {
+                    continue 'tabs;
+                }
+                let source = self.cfg.find(&field).and_then(Col::source).unwrap_or(field);
+                let mut ctx = Ctx { table: &self.cfg.table, catalog: &mut self.catalog, relations: None, joined: &self.joined };
+                let Some((name, kind)) = ctx.column(&source).await? else { continue 'tabs };
+                found.push(TabFilter { op: listing_tabs::operator(filter), values: listing_tabs::values(filter), name, kind });
+            }
+            self.tabs.push(ListingTab {
+                key: named("key"),
+                label: named("label"),
+                icon: Some(named("icon")).filter(|i| !i.is_empty()),
+                color: Some(named("color")).filter(|c| listing_tabs::COLORS.contains(&c.as_str())),
+                filters: found,
+            });
+        }
+        Ok(())
+    }
+
+    fn tab_condition(&self, tab: &ListingTab) -> Condition {
+        tab.condition(&self.user.as_ref().map(scalar_text).unwrap_or_default())
+    }
+
+    /// Quantas linhas cada aba lista, "todas" na chave vazia, numa consulta so.
+    async fn tab_counts(&mut self) -> laravel::Result<Option<Value>> {
+        if self.tabs.is_empty() {
+            return Ok(None);
+        }
+        let base = self.filtered_query().await?;
+        let tabs: Vec<(String, Condition)> = self.tabs.iter().map(|t| (t.key.clone(), self.tab_condition(t))).collect();
+        let mut counts = Map::new();
+        if self.group_by().is_some() || (self.distinct && !self.joins.is_empty()) {
+            counts.insert(String::new(), json!(self.ordered(base.clone()).await?.count().await?));
+            for (key, condition) in tabs {
+                counts.insert(key, json!(self.ordered(base.clone().filter(condition)).await?.count().await?));
+            }
+            return Ok(Some(Value::Object(counts)));
+        }
+        let mut select = vec![col("*").count().alias("n")];
+        for (i, (_, condition)) in tabs.iter().enumerate() {
+            select.push(db::expr(db::raw!("sum(case when {condition} then 1 else 0 end)")).alias(format!("t{i}").as_str()));
+        }
+        let row = base.unordered().select(select).first::<JsonRow>().await?.map(|JsonRow(r)| r).unwrap_or_default();
+        let number = |name: &str| json!(row.get(name).map_or(0, |v| php::float_of(v) as i64));
+        counts.insert(String::new(), number("n"));
+        for (i, (key, _)) in tabs.into_iter().enumerate() {
+            counts.insert(key, number(&format!("t{i}")));
+        }
+        Ok(Some(Value::Object(counts)))
     }
 
     pub fn safe_per_page(&self) -> u64 {
@@ -727,6 +808,15 @@ impl Runtime {
     /// A consulta filtrada (lixeira, busca, filtros, intervalos, data rapida, customFilters,
     /// filtros do link), sem ordem nem pagina: a mesma da listagem, dos totais e da selecao.
     pub async fn base_query(&mut self) -> laravel::Result<db::Builder> {
+        let query = self.filtered_query().await?;
+        Ok(match self.tabs.iter().find(|t| t.key == self.tab) {
+            Some(tab) => query.filter(self.tab_condition(tab)),
+            None => query,
+        })
+    }
+
+    /// A `base_query` sem a aba ativa.
+    async fn filtered_query(&mut self) -> laravel::Result<db::Builder> {
         let table = self.cfg.table.clone();
         let mut query = db::table(table.as_str());
         if !self.joins.is_empty() {
@@ -1272,7 +1362,8 @@ impl Runtime {
 
         let breaks = self.breaks(&rows, break_col.as_ref(), shown.get(break_col.as_ref().map_or("", |c| c.field.as_str())));
 
-        Ok(json!({
+        let counts = self.tab_counts().await?;
+        let mut answer = json!({
             "data": data,
             "meta": {
                 "page": self.page, "per_page": self.safe_per_page(), "total": total, "last_page": last_page,
@@ -1282,7 +1373,11 @@ impl Runtime {
             "totals": totals,
             "breaks": breaks,
             "messages": self.messages,
-        }))
+        });
+        if let Some(counts) = counts {
+            answer["tabCounts"] = counts;
+        }
+        Ok(answer)
     }
 
     pub(crate) async fn page_rows(&mut self) -> laravel::Result<(Vec<Map<String, Value>>, u64, u64)> {
@@ -1695,7 +1790,7 @@ impl Runtime {
             })
             .collect();
         let soft = self.cfg.soft_deletes();
-        json!({
+        let mut schema = json!({
             "title": self.cfg.title,
             "titleSingular": self.cfg.title_singular,
             "key": "id",
@@ -1716,7 +1811,11 @@ impl Runtime {
             "features": self.features().await,
             // O ouvinte do websocket da tela (`broadcast` na config): o mesmo canal e evento do PHP.
             "broadcast": crate::realtime::describe(&self.cfg, self.company),
-        })
+        });
+        if !self.tabs.is_empty() {
+            schema["tabs"] = self.tabs.iter().map(ListingTab::schema).collect();
+        }
+        schema
     }
 
     // ── Acoes em massa ──────────────────────────────────────────────────────

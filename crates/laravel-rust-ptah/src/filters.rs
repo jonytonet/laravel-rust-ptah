@@ -518,7 +518,7 @@ pub fn compare(expr: Expr, op: &str, value: impl db::IntoExpr) -> Condition {
     }
 }
 
-fn list(expr: Expr, kind: &str, items: &[Value], negated: bool) -> Condition {
+pub(crate) fn list(expr: Expr, kind: &str, items: &[Value], negated: bool) -> Condition {
     let mut values = Vec::new();
     for item in items {
         if let Some(v) = bind(kind, &scalar_text(item)) {

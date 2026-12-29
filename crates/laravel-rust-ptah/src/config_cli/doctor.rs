@@ -16,6 +16,7 @@ use crate::catalog::Catalog;
 use crate::config::scalar_text;
 use crate::crud_store::{self, StoredConfig, php_empty};
 use crate::row::JsonRow;
+use crate::listing_tabs;
 
 /// O que a auditoria de uma config precisa saber do banco e do app (buscado antes, uma vez).
 #[derive(Default)]
@@ -160,6 +161,14 @@ pub(crate) fn audit_config(label: &str, config: &mut Value, fix: bool, facts: &F
                     ba.get("action").map(scalar_text).unwrap_or_else(|| "?".into())
                 )));
             }
+        }
+    }
+
+    // 4e. Uma aba com algo errado fica fora da tela inteira.
+    for tab in listing_tabs::items(config.get("tabs")) {
+        if let Some(problem) = listing_tabs::problem(tab) {
+            let key = tab.get("key").and_then(Value::as_str).unwrap_or("?");
+            out.push(err(format!("tab not shown [{label}] '{key}': {problem}")));
         }
     }
 
