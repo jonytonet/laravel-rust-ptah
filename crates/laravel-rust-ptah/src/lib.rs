@@ -85,6 +85,7 @@ mod page;
 pub mod permission;
 mod personal;
 mod php;
+mod plugin;
 mod prefs;
 mod qs;
 mod relations;
@@ -126,6 +127,7 @@ pub use notification::{
     Notification, NotificationsConfig, PtahNotificationCreated, channels as notification_channels, notify, notify_all, notify_current, notify_role,
 };
 pub use system_settings::{SettingDef, SettingsConfig, reset_setting, set_setting, setting, setting_in, setting_or};
+pub use plugin::{FieldFill, FieldType, Plugin, PluginFuture, PluginRegistry, RecordEvent, RecordListener, record_changed};
 pub use permission::{can, can_in, can_manage_config, can_manage_structure, clear_permission_cache, has_role, is_master, permissions, require_master, require_permission};
 pub use history::record_history;
 pub use impersonation::{Impersonator, impersonator, require_own_account};
@@ -145,8 +147,10 @@ laravel::db::migrations!(fn notification_migrations = "database/notification_mig
 laravel::db::migrations!(fn ai_migrations = "database/ai_migrations");
 laravel::db::migrations!(fn menu_migrations = "database/menu_migrations");
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct PtahServiceProvider {
+    /// Os plugins (`plugin`), na ordem em que registram.
+    plugins: Vec<std::sync::Arc<dyn Plugin>>,
     screens: Vec<Screen>,
     /// As rotas do modulo de auth, ja com o tipo do usuario do app.
     auth: Option<fn(&mut Router)>,
@@ -180,6 +184,14 @@ pub struct PtahServiceProvider {
 impl PtahServiceProvider {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Instala um plugin: `.plugin(ptah_br::Br::new())`. O que o app registra com o mesmo nome
+    /// ganha do que o plugin registra; dois plugins com o mesmo nome param o app ao iniciar.
+    #[must_use]
+    pub fn plugin(mut self, plugin: impl Plugin) -> Self {
+        self.plugins.push(std::sync::Arc::new(plugin));
+        self
     }
 
     #[must_use]
@@ -376,6 +388,12 @@ impl ServiceProvider for PtahServiceProvider {
     }
 
     fn register(&self, app: &mut Registrar) {
+        if !self.plugins.is_empty() {
+            // O que os plugins registram entra como se o app o tivesse declarado.
+            let mut all = self.clone();
+            let plugins = std::mem::take(&mut all.plugins);
+            return plugin::install(all, &plugins, app).register(app);
+        }
         let pages: Vec<String> = self.screens.iter().filter_map(|s| s.page.clone()).collect();
         screens::set(self.screens.clone());
         bulk::set(self.bulk.clone());

@@ -39,31 +39,46 @@
                             },
                             "colsTipo": {
                                 "type": "string",
-                                "enum": [
-                                    "text",
-                                    "textarea",
-                                    "richtext",
-                                    "repeater",
-                                    "number",
-                                    "date",
-                                    "datetime",
-                                    "select",
-                                    "searchdropdown",
-                                    "manytomany",
-                                    "boolean",
-                                    "file",
-                                    "image",
-                                    "color",
-                                    "time",
-                                    "datetime-local",
-                                    "range",
-                                    "email",
-                                    "url",
-                                    "tel",
-                                    "password",
-                                    "action"
+                                "anyOf": [
+                                    {
+                                        "enum": [
+                                            "text",
+                                            "textarea",
+                                            "richtext",
+                                            "repeater",
+                                            "number",
+                                            "date",
+                                            "datetime",
+                                            "select",
+                                            "searchdropdown",
+                                            "manytomany",
+                                            "boolean",
+                                            "file",
+                                            "image",
+                                            "color",
+                                            "time",
+                                            "datetime-local",
+                                            "range",
+                                            "email",
+                                            "url",
+                                            "tel",
+                                            "password",
+                                            "action"
+                                        ]
+                                    },
+                                    {
+                                        "pattern": "^[a-z][a-z0-9_-]*\\.[a-z][a-z0-9_-]*$",
+                                        "description": "A type of a plugin, e.g. br.cep"
+                                    }
                                 ],
-                                "description": "Form input type (\"action\" for a row-action column)"
+                                "description": "Form input type (\"action\" for a row-action column), or a type of a plugin, e.g. br.cep"
+                            },
+                            "colsFill": {
+                                "type": [
+                                    "object",
+                                    "string"
+                                ],
+                                "description": "Which field receives each value a plugin type finds: {\"street\": \"address\"} or \"street=address; city=city\""
                             },
                             "colsRenderer": {
                                 "type": "string",
@@ -461,6 +476,7 @@
                                         "colsNomeFisico",
                                         "colsNomeLogico",
                                         "colsTipo",
+                                        "colsFill",
                                         "colsRenderer",
                                         "colsRendererBadges",
                                         "colsRequired",

@@ -271,6 +271,9 @@ pub(crate) async fn build(models_dir: &Path, base: &Path) -> Value {
         "screens": screens().await,
         "menu": menu().await,
         "todos": todos(&base.join("src"), base),
+        "plugins": crate::plugin::installed().iter().map(|p| {
+            json!({"name": p.name, "items": p.items.iter().map(|(kind, names)| ((*kind).to_owned(), json!(names))).collect::<Map<String, Value>>()})
+        }).collect::<Vec<_>>(),
     })
 }
 
@@ -316,6 +319,15 @@ pub(crate) fn to_text(map: &Value) -> String {
             many => format!("  screen={}", many.join(",")),
         };
         lines.push(format!("{model}  route={}  perm={perm}  cols={cols}  filters={}{served}", if route.is_empty() { "(global)".to_owned() } else { route }, s(sc, "filters")));
+    }
+    let plugins = list("plugins");
+    if !plugins.is_empty() {
+        lines.push(String::new());
+        lines.push(format!("## Plugins ({})", plugins.len()));
+        for p in &plugins {
+            let items = p["items"].as_object().into_iter().flatten().map(|(kind, names)| format!("  {kind}={}", names.as_array().into_iter().flatten().map(crate::config::scalar_text).collect::<Vec<_>>().join(",")));
+            lines.push(format!("{}{}", s(p, "name"), items.collect::<String>()));
+        }
     }
     let menu = strings(map, "menu");
     if !menu.is_empty() {

@@ -132,7 +132,7 @@ fn apply(col: &Col, value: &Value, row: &Map<String, Value>, helper: &str) -> St
         .into();
     }
     match renderer.as_str() {
-        "" => escape(&php_string(value)),
+        "" => escape(&crate::plugin::shown(col, php_string(value))),
         "badge" => badge(col, value, "rounded-md px-2 py-0.5 text-xs font-medium"),
         "pill" => badge(col, value, "rounded-full px-2.5 py-0.5 text-xs font-semibold"),
         "boolean" => boolean(col, value),
@@ -150,7 +150,7 @@ fn apply(col: &Col, value: &Value, row: &Map<String, Value>, helper: &str) -> St
         "filesize" => filesize(value),
         "duration" => duration(col, value),
         "qrcode" => qrcode(col, value),
-        _ => escape(&php_string(value)),
+        _ => escape(&crate::plugin::shown(col, php_string(value))),
     }
 }
 

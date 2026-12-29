@@ -108,7 +108,8 @@ fn columns() -> Value {
     let typed: Vec<(&str, Value)> = vec![
         ("colsNomeFisico", json!({"type": "string", "description": "Database column (or relation path) this column shows and saves"})),
         ("colsNomeLogico", json!({"type": "string", "description": "Label in the table header and the form"})),
-        ("colsTipo", json!({"type": "string", "enum": column_types, "description": "Form input type (\"action\" for a row-action column)"})),
+        ("colsTipo", json!({"type": "string", "anyOf": [{"enum": column_types}, {"pattern": "^[a-z][a-z0-9_-]*\\.[a-z][a-z0-9_-]*$", "description": "A type of a plugin, e.g. br.cep"}], "description": "Form input type (\"action\" for a row-action column), or a type of a plugin, e.g. br.cep"})),
+        ("colsFill", json!({"type": ["object", "string"], "description": "Which field receives each value a plugin type finds: {\"street\": \"address\"} or \"street=address; city=city\""})),
         ("colsRenderer", json!({"type": "string", "enum": crud_store::RENDERERS, "description": "How the cell is drawn in the listing"})),
         ("colsRendererBadges", json!({"type": "array", "description": "Badges: [{\"value\", \"color\", \"label\"}]"})),
         ("colsRequired", json!({"type": "boolean", "description": "Required in the form"})),
@@ -329,7 +330,7 @@ mod tests {
         let s = crud_config_schema();
         assert_eq!(s["$schema"], "http://json-schema.org/draft-07/schema#");
         let cols = &s["properties"]["cols"]["items"];
-        assert!(cols["properties"]["colsTipo"]["enum"].as_array().unwrap().contains(&json!("action")));
+        assert!(cols["properties"]["colsTipo"]["anyOf"][0]["enum"].as_array().unwrap().contains(&json!("action")));
         assert_eq!(cols["properties"]["colsAlign"]["description"], "Read by the runtime — see docs/Configuration.md");
         assert!(cols["propertyNames"]["anyOf"][0]["enum"].as_array().unwrap().contains(&json!("colsSelectOrder")));
         assert!(s["properties"].get("styles").is_none(), "nem o legado `styles` (o PHP tambem nao anuncia)");

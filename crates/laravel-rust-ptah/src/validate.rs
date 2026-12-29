@@ -38,6 +38,8 @@ pub fn form<'a>(cols: impl Iterator<Item = &'a Col>, data: &Map<String, Value>) 
 
         if let Some(error) = col.rules.iter().find_map(|rule| rule_error(rule, &text, &col.label, data)) {
             errors.insert(col.field.clone(), Value::String(error));
+        } else if let Some(error) = crate::plugin::problem(col, &text) {
+            errors.insert(col.field.clone(), Value::String(error));
         }
     }
 

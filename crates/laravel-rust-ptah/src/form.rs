@@ -531,6 +531,9 @@ pub(crate) fn stored_value(c: &Col, value: &Value) -> Value {
     if masked(c) && empty && mask_empty_is_null(c) {
         return Value::Null;
     }
+    if let Some(text) = value.as_str().and_then(|text| crate::plugin::stored(c, text)) {
+        return Value::String(text);
+    }
     let transform = c.text("colsMaskTransform");
     let name = mask_name(c).unwrap_or_default();
     if transform.trim().is_empty() {
@@ -769,15 +772,45 @@ async fn save(screen: &Screen, cfg: &ScreenConfig, request: &Request, current: O
         }
         Ok(())
     };
+    // Os ouvintes dos plugins, na mesma transacao.
+    let listening = crate::plugin::listening();
+    let previous = match &current {
+        Some(row) if listening => Some(crate::write::reread(cfg, row.get("id").unwrap_or(&Value::Null)).await),
+        _ => None,
+    };
+    let tell = async |id: &Value| -> laravel::Result<()> {
+        if !listening {
+            return Ok(());
+        }
+        let after = crate::write::reread(cfg, id).await;
+        let mut changes = match &previous {
+            Some(before) => crate::plugin::changes(Some(before), &after),
+            None => {
+                let given = |k: &String| record.contains_key(k) || scope.as_ref().is_some_and(|(f, _)| f == k) || screen.locked.iter().any(|(f, _)| f == k);
+                let written = after.iter().filter(|(k, _)| given(k)).map(|(k, v)| (k.clone(), v.clone())).collect();
+                crate::plugin::changes(None, &written)
+            }
+        };
+        for (field, old, new) in linked.lock().map(|l| l.clone()).unwrap_or_default() {
+            changes.insert(field, json!([old, new]));
+        }
+        if editing && changes.is_empty() {
+            return Ok(());
+        }
+        crate::plugin::announce(&screen.key, &cfg.table, request, if editing { "updated" } else { "created" }, id, previous.as_ref(), Some(&after), changes).await
+    };
     let written = match &current {
         Some(row) => {
             let key = coerce::to_db(row.get("id").unwrap_or(&Value::Null), cfg.column_type("id").unwrap_or("bigint"), false, "id").map_err(|_| laravel::abort(404))?;
             let id = row.get("id").cloned().unwrap_or(Value::Null);
             let query = || scoped(db::table(screen.table.as_str()).filter(col("id").eq(key.clone())), screen, cfg, scope.as_ref());
-            if watching.is_none() && has_links {
+            if watching.is_none() && (has_links || listening) {
                 db::transaction(async |_| -> laravel::Result<()> {
                     query().update(all(&[])).await?;
-                    link(&id, &[]).await
+                    if has_links {
+                        link(&id, &[]).await?;
+                    }
+                    tell(&id).await
                 })
                 .await
                 .map(|()| id)
@@ -803,7 +836,7 @@ async fn save(screen: &Screen, cfg: &ScreenConfig, request: &Request, current: O
                         let late = late.lock().ok().and_then(|l| l.as_ref().map(|(found, _)| found.merged.clone())).unwrap_or_default();
                         link(&id, &late).await?;
                     }
-                    Ok(())
+                    tell(&id).await
                 })
                 .await;
                 match (outcome, late.into_inner().unwrap_or_default()) {
@@ -827,10 +860,13 @@ async fn save(screen: &Screen, cfg: &ScreenConfig, request: &Request, current: O
                 }
             }
         }
-        None if has_links => {
+        None if has_links || listening => {
             db::transaction(async |_| -> laravel::Result<Value> {
                 let id = json!(db::table(screen.table.as_str()).insert_get_id(all(&[]), "id").await?);
-                link(&id, &[]).await?;
+                if has_links {
+                    link(&id, &[]).await?;
+                }
+                tell(&id).await?;
                 Ok(id)
             })
             .await
@@ -951,7 +987,15 @@ pub async fn destroy(Params((key, id)): Params<(String, String)>, request: Reque
     let query = scoped(db::table(screen.table.as_str()).filter(col("id").eq(key_db)), &screen, &cfg, scope.as_ref());
 
     let soft = cfg.soft_deletes();
-    let done = if soft { query.update(Values::new().set("deleted_at", crate::dialect::now())).await } else { query.delete().await };
+    let leaving = if crate::plugin::listening() { Some(crate::write::reread(&cfg, &key_value).await) } else { None };
+    let done = crate::plugin::together(async || {
+        let gone = if soft { query.update(Values::new().set("deleted_at", crate::dialect::now())).await? } else { query.delete().await? };
+        if gone > 0 && leaving.is_some() {
+            crate::plugin::announce(&screen.key, &cfg.table, &request, "deleted", &key_value, leaving.as_ref(), None, Map::new()).await?;
+        }
+        Ok(())
+    })
+    .await;
     // O banco recusou (uma FK, por exemplo): 422 com o motivo, como o `destroy` do PHP; fora do
     // debug sem SQL nem valores (PHP 1.67.3). Antes saia um 500.
     if let Err(error) = done {
@@ -986,11 +1030,18 @@ pub async fn restore(Params((key, id)): Params<(String, String)>, request: Reque
     let id_text = id.clone();
     let key_db = coerce::to_db(&Value::String(id), cfg.column_type("id").unwrap_or("bigint"), false, "id").map_err(|_| laravel::abort(404))?;
     let scope = crate::company::scope(&cfg, &request).await?;
-    let restored = scoped(db::table(screen.table.as_str()), &screen, &cfg, scope.as_ref())
-        .filter(col("id").eq(key_db) & col("deleted_at").is_not_null())
+    let trashed = scoped(db::table(screen.table.as_str()), &screen, &cfg, scope.as_ref()).filter(col("id").eq(key_db) & col("deleted_at").is_not_null());
+    let restored = crate::plugin::together(async || {
         // NULL do tipo da coluna: um NULL de texto o PostgreSQL recusa num timestamptz.
-        .update(Values::new().set("deleted_at", laravel::db::Value::Timestamp(None)))
-        .await?;
+        let restored = trashed.update(Values::new().set("deleted_at", laravel::db::Value::Timestamp(None))).await?;
+        if restored > 0 && crate::plugin::listening() {
+            let id = Value::String(id_text.clone());
+            let row = crate::write::reread(&cfg, &id).await;
+            crate::plugin::announce(&screen.key, &cfg.table, &request, "restored", &id, None, Some(&row), Map::new()).await?;
+        }
+        Ok(restored)
+    })
+    .await?;
     if restored == 0 {
         laravel::abort!(404);
     }
@@ -1013,6 +1064,9 @@ pub fn triggers(cfg: &ScreenConfig) -> Vec<String> {
         }
         if let Some(parent) = c.get("colsSDDependsOn").and_then(Value::as_str).filter(|p| !p.is_empty()) {
             wanted.push(parent.to_owned());
+        }
+        if crate::plugin::fills(c) {
+            wanted.push(c.field.clone());
         }
     }
     cfg.form().map(|c| c.field.clone()).filter(|f| wanted.contains(f)).collect()
@@ -1106,6 +1160,7 @@ pub async fn change(Params(key): Params<String>, request: Request) -> laravel::R
 
     reset_dependents(&cfg, &field, &mut data, &mut labels, 0);
     apply_formula(&cfg, &field, &mut data);
+    crate::plugin::fill(&cfg, &screen.key, &request, &field, id.as_deref().unwrap_or_default(), &mut data).await;
 
     let mut patch = Map::new();
     let mut changed_labels = Map::new();

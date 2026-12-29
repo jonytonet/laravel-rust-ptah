@@ -122,6 +122,13 @@ pub(crate) async fn inspect(table: &str, config: &Value, columns: &[ColumnInfo],
                 findings.push(f("error", format!("col \"{field}\": {what} column \"{r}\" is not in {table} — using it throws")));
             }
         }
+        if crate::plugin::has_fill(&kind) {
+            for (value, target) in crate::plugin::fill_targets(c.get("colsFill")) {
+                if !by_name.contains_key(target.as_str()) {
+                    findings.push(f("warning", format!("col \"{field}\": colsFill sends \"{value}\" to \"{target}\", which is not a column of {table}")));
+                }
+            }
+        }
         let mask = c.get("colsMask").map(scalar_text).unwrap_or_default();
         if !mask.is_empty() && !masks.contains(&mask) {
             findings.push(f("warning", format!("col \"{field}\": mask \"{mask}\" is not registered — the field renders without a mask (register it with PtahServiceProvider::mask or enable a preset)")));

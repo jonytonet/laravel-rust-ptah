@@ -44,7 +44,7 @@ pub(crate) fn fields(cfg: &ScreenConfig) -> Vec<String> {
         .collect()
 }
 
-fn md5_hex(text: &str) -> String {
+pub(crate) fn md5_hex(text: &str) -> String {
     md5::Md5::digest(text.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
 }
 

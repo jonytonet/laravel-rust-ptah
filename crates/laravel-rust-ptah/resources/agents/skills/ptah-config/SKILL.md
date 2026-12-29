@@ -32,6 +32,8 @@ laravel ptah:docs column              # every column option, from the parser its
 - `tabs[]` (`key`, `label`, `color`, `filters[]{field, operator, value}`) are tabs with a count over the listing;
   `compare.enabled` compares the selected rows; `conflictCheck.enabled` (on by default) keeps two people from
   erasing each other's changes.
+- A plugin adds types with a dot in the name: `br.cep`, `br.cnpj`, `br.cpf`, `br.phone`, `br.pix` (the crate `laravel-rust-ptah-br`).
+  `colsFill` sends what the CEP or the CNPJ finds to other fields: `{"street": "address", "city": "city"}`.
 - Row actions are `cols` entries with `colsTipo: "action"` (`actionType`, `actionValue` with
   `%id%`, `actionIcon`, `actionColor`, `actionPermission`). A top-level `actions` is never read.
 - `customFilters[]` (`field`, `colsFilterType`, `defaultOperator`, `whereHas`, `aggregate`), never

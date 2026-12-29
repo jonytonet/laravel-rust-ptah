@@ -503,7 +503,7 @@ fn validate_column(column: &Map<String, Value>, index: usize, model: &str) -> Re
     let field = scalar_text(column.get("colsNomeFisico").unwrap_or(&Value::Null));
     let kind = column.get("colsTipo").filter(|v| !v.is_null());
     if let Some(kind) = kind.filter(|k| k.as_str() != Some("")) {
-        if !kind.as_str().is_some_and(|k| COLUMN_TYPES.contains(&k)) {
+        if !kind.as_str().is_some_and(|k| COLUMN_TYPES.contains(&k) || crate::plugin::is_kind(k)) {
             return Err(ConfigError::invalid_column_type(&field, kind, &COLUMN_TYPES, "cols", "column type").path(format!("$.cols[{index}].colsTipo")).model(model));
         }
         match kind.as_str() {

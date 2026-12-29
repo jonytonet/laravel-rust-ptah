@@ -115,11 +115,12 @@ pub(crate) fn set(registry: Registry) {
     let _ = REGISTRY.set(registry);
 }
 
-/// O `store` de uma mascara do app (`digits`, `alnum`, `upper`, `lower`, `trim`, `decimal`, `raw`).
+/// O `store` de uma mascara do app (`digits`, `alnum`, `alnum_upper`, `upper`, `lower`, `trim`, `decimal`, `raw`).
 pub(crate) fn store_rule(name: &str) -> &'static str {
     match name.trim().to_ascii_lowercase().as_str() {
         "digits" => "digits",
         "alnum" => "alnum",
+        "alnum_upper" => "alnum_upper",
         "upper" => "upper",
         "lower" => "lower",
         "trim" => "trim",
@@ -184,6 +185,7 @@ pub fn store(mask: &Mask, value: &str) -> String {
     match mask.store {
         "digits" => value.chars().filter(char::is_ascii_digit).collect(),
         "alnum" => value.chars().filter(char::is_ascii_alphanumeric).collect(),
+        "alnum_upper" => value.chars().filter(char::is_ascii_alphanumeric).collect::<String>().to_ascii_uppercase(),
         "upper" => value.trim().to_uppercase(),
         "lower" => value.trim().to_lowercase(),
         "trim" => value.trim().to_owned(),

@@ -21,6 +21,7 @@ pub const KEY_MAP: &[(&str, &str)] = &[
     ("repeater", "colsRepeater"),
     ("repeater_min", "colsRepeaterMin"),
     ("repeater_max", "colsRepeaterMax"),
+    ("fill", "colsFill"),
     ("pivot", "colsPivotTable"),
     ("pivot_foreign", "colsPivotForeign"),
     ("pivot_related", "colsPivotRelated"),
@@ -671,7 +672,7 @@ pub fn data_get<'a>(config: &'a Value, path: &str) -> Option<&'a Value> {
 // ── ColumnKeys ───────────────────────────────────────────────────────────────
 
 pub const KNOWN_COLUMN_KEYS: &[&str] = &[
-    "colsAlign", "colsCellClass", "colsCellIcon", "colsCellStyle", "colsCss", "colsDefaultValue", "colsEditableForm", "colsFilterMultiple", "colsFilterType", "colsFormBlock",
+    "colsAlign", "colsCellClass", "colsCellIcon", "colsCellStyle", "colsCss", "colsDefaultValue", "colsEditableForm", "colsFill", "colsFilterMultiple", "colsFilterType", "colsFormBlock",
     "colsGravar", "colsHelpText", "colsHelper", "colsIsFilterable", "colsMask", "colsMaskEmpty", "colsMaskTransform", "colsMetodoCustom", "colsMetodoRaw", "colsMinWidth",
     "colsNomeFisico", "colsNomeLogico", "colsOnChange", "colsOperator", "colsOrderBy", "colsPermission", "colsPivotForeign", "colsPivotRelated", "colsPivotTable", "colsPlaceholder", "colsReadonly", "colsRelacao", "colsRelacaoBusca",
     "colsRelacaoExibe", "colsRelacaoLink", "colsRelacaoNested", "colsRenderer", "colsRendererBadges", "colsRendererBoolFalse", "colsRendererBoolTrue", "colsRendererColor", "colsRendererCents",

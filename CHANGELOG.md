@@ -13,6 +13,20 @@ Rust leaves beta.
 
 ## [Unreleased]
 
+### Added
+
+- **Plugins** (experimental contract). `PtahServiceProvider::plugin` adds screens, masks, field types, cell methods, lookup
+  sources, bulk handlers, settings, AI tools, widgets, and record listeners in one line. Two plugins with the
+  same name for something stop the application at the start.
+- **Record events.** A plugin hears each record created, updated, deleted, restored, or force deleted, in the
+  transaction of the write. Without a listener there is no extra query.
+- **`laravel-rust-ptah-br`, a new crate**: the field types `br.cep`, `br.cnpj`, `br.cpf`, `br.phone`, and `br.pix`. The CEP
+  and the CNPJ fill other fields of the form (`colsFill`), from BrasilAPI with ViaCEP as the reserve; it can be
+  turned off.
+- The mask rule `alnum_upper`: letters and digits, stored in upper case.
+- `ptah:map` lists the plugins, `ptah:config:doctor` reports a field type whose plugin is missing, and
+  `ptah:check` a `colsFill` that points at no column.
+
 ## [0.8.1] - 2026-12-29
 
 ### Fixed

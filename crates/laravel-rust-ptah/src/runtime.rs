@@ -2016,15 +2016,24 @@ impl Runtime {
                     } else {
                         Vec::new()
                     };
-                    let query = db::table(table.as_str()).filter(by_id);
-                    let done = if !force && soft {
-                        query.filter(col("deleted_at").is_null()).update(Values::new().set("deleted_at", crate::dialect::now())).await?
-                    } else if soft {
-                        // Definitiva so do que ja esta na lixeira (1.41.10).
-                        query.filter(col("deleted_at").is_not_null()).delete().await?
-                    } else {
-                        query.delete().await?
+                    // Definitiva so do que ja esta na lixeira (1.41.10).
+                    let going = || {
+                        let query = db::table(table.as_str()).filter(by_id.clone());
+                        match (soft, force) {
+                            (true, true) => query.filter(col("deleted_at").is_not_null()),
+                            (true, false) => query.filter(col("deleted_at").is_null()),
+                            _ => query,
+                        }
                     };
+                    let done = crate::plugin::together(async || {
+                        let rows = if crate::plugin::listening() { going().get::<JsonRow>().await? } else { Vec::new() };
+                        let done = if soft && !force { going().update(Values::new().set("deleted_at", crate::dialect::now())).await? } else { going().delete().await? };
+                        for JsonRow(row) in &rows {
+                            crate::plugin::announce(&self.screen.key, &table, request, if soft && force { "force_deleted" } else { "deleted" }, row.get("id").unwrap_or(&Value::Null), Some(row), None, Map::new()).await?;
+                        }
+                        Ok(done)
+                    })
+                    .await?;
                     selected.retain(|id| blocked.iter().any(|(b, _)| b == id));
                     for id in &leaving {
                         crate::history::event(&table, id, "deleted", Some(request)).await;
@@ -2071,10 +2080,18 @@ impl Runtime {
                         } else {
                             Vec::new()
                         };
-                        db::table(table.as_str())
-                            .filter(by_id & col("deleted_at").is_not_null())
-                            .update(Values::new().set("deleted_at", db::Value::Timestamp(None)))
-                            .await?;
+                        let back = || db::table(table.as_str()).filter(by_id.clone() & col("deleted_at").is_not_null());
+                        crate::plugin::together(async || {
+                            let rows = if crate::plugin::listening() { back().get::<JsonRow>().await? } else { Vec::new() };
+                            back().update(Values::new().set("deleted_at", db::Value::Timestamp(None))).await?;
+                            for JsonRow(mut row) in rows {
+                                row.insert("deleted_at".into(), Value::Null);
+                                let id = row.get("id").cloned().unwrap_or(Value::Null);
+                                crate::plugin::announce(&self.screen.key, &table, request, "restored", &id, None, Some(&row), Map::new()).await?;
+                            }
+                            Ok(())
+                        })
+                        .await?;
                         for id in &coming_back {
                             crate::history::event(&table, id, "restored", Some(request)).await;
                         }

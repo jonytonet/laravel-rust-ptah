@@ -1,0 +1,25 @@
+[package]
+name = "laravel-rust-ptah-br"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license = "MIT"
+description = "Brazilian field types for laravel-rust-ptah: CEP and CNPJ that fill the address and the company, CPF, phone, and Pix key."
+repository = "https://github.com/jonytonet/laravel-rust-ptah"
+readme = "README.md"
+keywords = ["laravel", "ptah", "brazil", "cnpj", "pix"]
+categories = ["web-programming"]
+
+[lib]
+name = "ptah_br"
+
+[features]
+default = ["postgres"]
+mysql = ["laravel-rust-ptah/mysql"]
+postgres = ["laravel-rust-ptah/postgres"]
+
+[dependencies]
+laravel-rust = { version = ">=0.7", default-features = false, features = ["database"] }
+laravel-rust-ptah = { version = "0.8.1", path = "../laravel-rust-ptah", default-features = false }
+regex = "1"
+serde_json = "1"

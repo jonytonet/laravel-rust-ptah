@@ -100,6 +100,7 @@ after each change; `npm run dev` rebuilds on change), and let Vite read outside 
 | Config and CLI | Visual config editor (the gear), `ptah:config`, `ptah:config:doctor`, `export-all`/`import-all` (PHP-compatible), `ptah:field`, `ptah:blueprint`, `ptah:forge` (`--db`, `--api`, `--service`, `--factory`) |
 | Shell | Menu (`config` or `database` driver, admin screen, `ptah:menu-sync`), personal menu, company switcher, notification bell, system settings |
 | AI and agents | Optional AI assistant (12 providers, tools, confirmable actions, streaming), MCP server, agent skills, JSON Schema for IDEs |
+| Plugins | A small contract for extensions, and `laravel-rust-ptah-br`: CEP, CNPJ, CPF, phone, and Pix key |
 | Diagnostics | `ptah:map`, `ptah:screen`, `ptah:check`, `ptah:why-empty`, `ptah:last-error`, `ptah:upgrade-check` |
 | Language | Server and screens in `en` or `pt_BR` (`PTAH_LOCALE`) |
 
@@ -437,6 +438,80 @@ PtahServiceProvider::new()
   as is, and the hook encrypts it. The listing's `value` of a password cell is `null`; import skips
   password and hidden columns.
 - The form fills `created_by`/`updated_by` when the table has them.
+
+## Plugins
+
+A plugin adds screens, masks, field types, cell methods, lookup sources, bulk handlers, settings, AI tools,
+widgets, and record listeners in one line. The contract is experimental: a minor release may change it.
+
+```rust
+PtahServiceProvider::new().plugin(ptah_br::Br::new())
+```
+
+### `laravel-rust-ptah-br`: Brazilian fields
+
+```bash
+cargo add laravel-rust-ptah-br
+```
+
+| `colsTipo` | Accepts | Stores | Fills |
+| --- | --- | --- | --- |
+| `br.cep` | 8 digits | digits | `street`, `district`, `city`, `state` |
+| `br.cnpj` | numbers or letters, with the check digits | 14 characters, in upper case | `name`, `trade_name`, `street`, `number`, `complement`, `district`, `city`, `state`, `zip`, `email`, `phone` |
+| `br.cpf` | 11 digits, with the check digits | digits | |
+| `br.phone` | 10 or 11 digits, with a real area code | digits | |
+| `br.pix` | CPF, CNPJ, e-mail, phone, or random key | the key as the banks write it: a phone is `+55...` | |
+
+`colsFill` says which field receives each value, in the config or on the command line
+(`zip:br.cep:fill=street=address;city=city`):
+
+```json
+{"colsNomeFisico": "zip", "colsTipo": "br.cep",
+ "colsFill": {"street": "address", "district": "district", "city": "city", "state": "uf"}}
+```
+
+It writes in empty fields, and over what it wrote before. It never replaces what a person typed. When the
+service does not answer in 3 seconds, the form goes on without it.
+
+**What leaves your server**: the CEP or the CNPJ, sent to [BrasilAPI](https://brasilapi.com.br); a CEP that it
+does not answer goes to [ViaCEP](https://viacep.com.br). Answers stay in the cache for 30 days. `Br::new().offline()`
+turns the services off, and `.services(...)` points at your own copy.
+
+### Writing one
+
+```rust
+struct Audit;
+
+impl Plugin for Audit {
+    fn name(&self) -> &str { "audit" }
+
+    fn register(&self, r: &mut PluginRegistry<'_>) {
+        r.field_type("audit.code", FieldType::new().mask(&["AAA-000"], "upper"));
+        r.on_record(Audit);
+    }
+}
+
+impl RecordListener for Audit {
+    fn written<'a>(&'a self, ev: &'a RecordEvent) -> PluginFuture<'a> {
+        Box::pin(async move {
+            let row = Values::new().set("screen", ev.screen.clone()).set("record", ev.id.clone()).set("event", ev.name);
+            db::table("audits").insert(row).await?;
+            Ok(())
+        })
+    }
+}
+```
+
+- **Names.** Two plugins that register the same name stop the application at the start, with the name of both.
+  What the application registers replaces what a plugin registers.
+- **Field types.** The browser, the filters, and the exports see a text with a mask. Without the plugin the
+  field is read-only, and `ptah:config:doctor` says which plugin is missing.
+- **Record events.** `created`, `updated`, `deleted`, `restored`, and `force_deleted`, from the form, the inline
+  edit, the kanban, the bulk actions, and the import. A listener runs in the transaction of the write: what it
+  stores is saved with the record, and its error undoes both. Slow work goes to a queue. Without a listener
+  there is no extra query.
+- The columns with secrets, and the hidden ones of the screen, are never in an event.
+- `ptah::record_changed` tells the plugins about a write your own code did.
 
 ## Export and print
 

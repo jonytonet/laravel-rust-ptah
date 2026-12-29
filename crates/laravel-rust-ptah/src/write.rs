@@ -100,7 +100,8 @@ fn scoped_values(mut values: Values, screen: &Screen, cfg: &ScreenConfig, scope:
     values
 }
 
-async fn reread(cfg: &ScreenConfig, id: &Value) -> Map<String, Value> {
+/// A linha inteira, como esta agora.
+pub(crate) async fn reread(cfg: &ScreenConfig, id: &Value) -> Map<String, Value> {
     let Some(key) = crate::filters::bind(cfg.column_type("id").unwrap_or("bigint"), &scalar_text(id)) else { return Map::new() };
     db::table(cfg.table.as_str()).filter(col("id").eq(key)).first::<JsonRow>().await.ok().flatten().map(|JsonRow(r)| r).unwrap_or_default()
 }
@@ -123,8 +124,17 @@ pub(crate) async fn update(screen: &Screen, cfg: &ScreenConfig, request: &Reques
     if let Some(locked) = crate::details::locked_condition(screen, cfg, false) {
         query = query.filter(locked);
     }
-    query.update(values).await.map_err(WriteError::Db)?;
-    let fresh = reread(cfg, &id).await;
+    let fresh = crate::plugin::together(async || {
+        query.update(values).await?;
+        let fresh = reread(cfg, &id).await;
+        let changes = crate::plugin::changes(Some(current), &fresh);
+        if !changes.is_empty() {
+            crate::plugin::announce(&screen.key, &cfg.table, request, "updated", &id, Some(current), Some(&fresh), changes).await?;
+        }
+        Ok(fresh)
+    })
+    .await
+    .map_err(WriteError::Db)?;
     crate::history::updated(&cfg.table, &id, current, &fresh, Some(request)).await;
     if let Some(rules) = crate::notification::crud::Rules::load(&cfg.table).await.filter(|r| r.wants("updated")) {
         if crate::notification::crud::changed(current, &fresh) {
@@ -155,9 +165,15 @@ pub(crate) async fn create(screen: &Screen, cfg: &ScreenConfig, request: &Reques
     }
     let user = crate::permission::service::user_of(request).await.map_err(WriteError::Db)?;
     let values = scoped_values(typed(cfg, &data)?, screen, cfg, scope, user, true);
-    let id = json!(db::table(cfg.table.as_str()).insert_get_id(values, "id").await.map_err(WriteError::Db)?);
-    let fresh = reread(cfg, &id).await;
-    let written: Map<String, Value> = fresh.iter().filter(|(k, _)| data.contains_key(*k)).map(|(k, v)| (k.clone(), v.clone())).collect();
+    let (id, fresh, written) = crate::plugin::together(async || {
+        let id = json!(db::table(cfg.table.as_str()).insert_get_id(values, "id").await?);
+        let fresh = reread(cfg, &id).await;
+        let written: Map<String, Value> = fresh.iter().filter(|(k, _)| data.contains_key(*k)).map(|(k, v)| (k.clone(), v.clone())).collect();
+        crate::plugin::announce(&screen.key, &cfg.table, request, "created", &id, None, Some(&fresh), crate::plugin::changes(None, &written)).await?;
+        Ok((id, fresh, written))
+    })
+    .await
+    .map_err(WriteError::Db)?;
     crate::history::created(&cfg.table, &id, &written, Some(request)).await;
     if let Some(rules) = crate::notification::crud::Rules::load(&cfg.table).await.filter(|r| r.wants("created")) {
         rules.fire("created", &fresh, request).await;

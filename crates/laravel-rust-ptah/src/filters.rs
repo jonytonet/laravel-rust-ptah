@@ -850,7 +850,7 @@ pub fn masked_search_value(col: &Col, value: &str) -> String {
         "lowercase" => value.to_lowercase(),
         "trim" => value.trim().to_owned(),
         "" => match crate::mask::get(&col.text("colsMask")) {
-            Some(mask) if ["digits", "alnum", "upper", "lower", "trim"].contains(&mask.store) => crate::mask::store(&mask, value),
+            Some(mask) if ["digits", "alnum", "alnum_upper", "upper", "lower", "trim"].contains(&mask.store) => crate::mask::store(&mask, value),
             _ => value.to_owned(),
         },
         _ => value.to_owned(),

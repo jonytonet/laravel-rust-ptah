@@ -108,6 +108,11 @@ pub(crate) fn audit_config(label: &str, config: &mut Value, fix: bool, facts: &F
     for col in list_of(config.get("cols")) {
         let Some(c) = col.as_object() else { continue };
         let field = c.get("colsNomeFisico").map(scalar_text).unwrap_or_else(|| "?".into());
+        let kind = c.get("colsTipo").map(scalar_text).unwrap_or_default();
+        if crate::plugin::is_kind(&kind) && !crate::plugin::has_type(&kind) {
+            let plugin = kind.split('.').next().unwrap_or_default();
+            out.push(err(format!("field type of a plugin [{label}] {field}: the type '{kind}' is of the plugin '{plugin}', which is not installed: the field is read-only")));
+        }
         for key in c.keys() {
             if key.starts_with("cols") && !parsers::KNOWN_COLUMN_KEYS.contains(&key.as_str()) {
                 let hint = parsers::closest_column_key(key).map_or(String::new(), |h| format!(" — did you mean {h}?"));

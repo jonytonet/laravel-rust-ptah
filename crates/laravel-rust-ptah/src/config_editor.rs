@@ -147,8 +147,10 @@ const ACTIONS: [(&str, Section, Arg); 24] = [
 
 /// Os valores dos selects do editor, como a view do Blade os lista.
 fn choices() -> Value {
+    let mut types: Vec<String> = ["text", "number", "date", "datetime", "select", "searchdropdown", "manytomany", "boolean", "textarea", "richtext", "repeater"].map(str::to_owned).to_vec();
+    types.extend(crate::plugin::type_names());
     json!({
-        "fieldTypes": ["text", "number", "date", "datetime", "select", "searchdropdown", "manytomany", "boolean", "textarea", "richtext", "repeater"],
+        "fieldTypes": types,
         "aligns": ["text-start", "text-center", "text-end"],
         "renderers": ["", "badge", "pill", "boolean", "money", "date", "datetime", "link", "image", "truncate", "number", "filesize", "duration", "code", "color", "progress", "rating", "qrcode"],
         "badgeColors": ["green", "yellow", "red", "blue", "indigo", "purple", "pink", "gray"],

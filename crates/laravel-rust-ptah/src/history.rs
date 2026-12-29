@@ -57,7 +57,7 @@ pub(crate) async fn recorded(table: &str) -> bool {
 
 // ── O que muda (ptahHistoryDiff / ptahHistoryFilter) ────────────────────────
 
-fn excluded(field: &str) -> bool {
+pub(crate) fn excluded(field: &str) -> bool {
     EXCEPT.contains(&field) || crate::config::HIDDEN.contains(&field)
 }
 
