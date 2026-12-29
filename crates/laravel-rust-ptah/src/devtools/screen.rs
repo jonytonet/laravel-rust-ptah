@@ -196,6 +196,7 @@ pub(crate) fn build(model: &str, route: &str, config: &Value) -> Value {
     put("import", (!php_empty(import.and_then(|i| i.get("enabled")))).then(|| import.and_then(|i| i.get("mode")).cloned().unwrap_or(json!("create"))));
     put("kanban", config.get("kanbanConfig").and_then(|k| k.get("field")).cloned());
     put("calendar", config.get("calendarConfig").and_then(|k| k.get("start")).cloned());
+    put("compare", (!php_empty(config.get("compare").and_then(|c| c.get("enabled")))).then(|| json!(true)));
     put("groupBy", config.get("groupBy").cloned());
     put("companyField", config.get("companyField").cloned());
     put("rowLink", config.get("configLinkLinha").cloned());

@@ -33,7 +33,7 @@ enum Kind {
 }
 
 /// As configuracoes escalares do editor (abas Geral, Permissoes e Hooks), com o tipo.
-const SETTINGS: [(&str, Kind); 53] = [
+const SETTINGS: [(&str, Kind); 54] = [
     ("displayName", Kind::Str),
     ("displayNameSingular", Kind::Str),
     ("displayNameGender", Kind::Str),
@@ -66,6 +66,7 @@ const SETTINGS: [(&str, Kind); 53] = [
     ("featureImportKey", Kind::Str),
     ("featureFormDraft", Kind::Bool),
     ("featureConflictCheck", Kind::Bool),
+    ("featureCompare", Kind::Bool),
     ("featureHistory", Kind::Bool),
     ("featureAttachments", Kind::Bool),
     ("kanbanField", Kind::Str),
@@ -203,6 +204,8 @@ pub(crate) struct Editor {
     form_draft_default: bool,
     /// `ptah.crud.conflict_check` (o padrao do host para `conflictCheck.enabled`).
     pub(crate) conflict_default: bool,
+    /// `ptah.crud.compare` (o padrao do host para `compare.enabled`).
+    pub(crate) compare_default: bool,
     /// A tabela tem a chave `id` (o placeholder `%id%` das notificacoes).
     has_id: bool,
     /// O erro do `addJoin` (o flash `joinError` do Livewire).
@@ -311,6 +314,7 @@ impl Editor {
             editing: [-1; 6],
             form_draft_default,
             conflict_default: true,
+            compare_default: false,
             has_id,
             join_error: None,
         }
@@ -398,6 +402,9 @@ impl Editor {
         let conflicts = sub("conflictCheck");
         let conflicts_on = conflicts.get("enabled").filter(|v| !v.is_null()).map_or(self.conflict_default, |v| !php_empty(Some(v)));
         self.set("featureConflictCheck", json!(conflicts_on));
+        let compare = sub("compare");
+        let compare_on = compare.get("enabled").filter(|v| !v.is_null()).map_or(self.compare_default, |v| !php_empty(Some(v)));
+        self.set("featureCompare", json!(compare_on));
         self.set("featureAttachments", json!(sub("attachments").get("enabled") != Some(&Value::Bool(false))));
         self.set("kanbanField", json!(s(&sub("kanbanConfig"), "field")));
         let calendar = sub("calendarConfig");
@@ -973,6 +980,8 @@ impl Editor {
         put("formDraft", draft_value);
         let decided = sub("conflictCheck").contains_key("enabled") || self.flag("featureConflictCheck") != self.conflict_default;
         put("conflictCheck", if decided { json!({ "enabled": self.flag("featureConflictCheck") }) } else { Value::Null });
+        let decided = sub("compare").contains_key("enabled") || self.flag("featureCompare") != self.compare_default;
+        put("compare", if decided { json!({ "enabled": self.flag("featureCompare") }) } else { Value::Null });
         put("attachments", json!({ "enabled": self.flag("featureAttachments") }));
         let kanban = self.st("kanbanField");
         put("kanbanConfig", if kanban.is_empty() { Value::Null } else { Value::Object(merge(&sub("kanbanConfig"), &obj(&json!({ "field": kanban })))) });
@@ -1357,6 +1366,7 @@ async fn editor_for(screen: &Screen) -> laravel::Result<Editor> {
     let route = screen.route();
     let mut editor = Editor::new(&screen.table, &route, crate::settings::current().form_draft, has_id);
     editor.conflict_default = crate::settings::current().conflict_check;
+    editor.compare_default = crate::settings::current().compare;
     let stored = crud_store::find(&screen.table, &route).await?;
     editor.load(stored.as_ref().map(|row| &row.config));
     Ok(editor)
@@ -1638,7 +1648,7 @@ mod tests {
         assert_eq!(st["hookBeforeCreate"], "@X");
         assert_eq!(st["featureFormDraft"], false);
         assert_eq!(st["cacheTtl"], 300);
-        assert_eq!(st.as_object().unwrap().len(), 53);
+        assert_eq!(st.as_object().unwrap().len(), 54);
         // Sem permissionIdentifier: page + o crud.
         let e = editor(json!({"crud": "Catalog/Product"}));
         assert_eq!(e.document()["settings"]["permissionIdentifier"], "pageProduct");

@@ -75,6 +75,10 @@ pub(crate) struct Layers {
     pub quick_date: String,
 }
 
+/// Quantos registros se comparam.
+pub(crate) const COMPARE_MIN: usize = 2;
+pub(crate) const COMPARE_MAX: usize = 10;
+
 pub struct Runtime {
     pub screen: Screen,
     /// A empresa ativa (`companyFilter` do PHP), com o modulo de empresas.
@@ -1746,7 +1750,7 @@ impl Runtime {
     pub async fn features(&self) -> Value {
         let settings = crate::settings::current();
         let attachments = self.attachments_enabled().await;
-        json!({
+        let mut features = json!({
             "history": self.history_enabled().await,
             "attachments": attachments,
             "attachmentsWrite": attachments && self.perms.update,
@@ -1761,7 +1765,11 @@ impl Runtime {
             "undoDelete": self.cfg.soft_deletes(),
             "filterModal": settings.filter_panel == "modal",
             "rowActionsMerged": settings.row_actions != "columns",
-        })
+        });
+        if self.compare_enabled() {
+            features["compare"] = json!(true);
+        }
+        features
     }
 
     pub async fn schema(&self) -> Value {
@@ -1803,7 +1811,7 @@ impl Runtime {
                 "canExport": self.perms.export,
             },
             "bulkActions": bulk,
-            "selectable": self.perms.delete || !bulk.is_empty(),
+            "selectable": self.perms.delete || !bulk.is_empty() || self.compare_enabled(),
             "export": { "enabled": self.export_on(), "formats": crate::export::formats(&self.cfg) },
             "trash": self.cfg.allows("restore") && soft,
             "defaults": { "sort": self.sort, "direction": self.direction, "per_page": self.safe_per_page() },
@@ -1816,6 +1824,61 @@ impl Runtime {
             schema["tabs"] = self.tabs.iter().map(ListingTab::schema).collect();
         }
         schema
+    }
+
+    // ── Comparar registros ──────────────────────────────────────────────────
+
+    /// `compare.enabled` da tela, ou `PTAH_CRUD_COMPARE`. Com `groupBy` uma linha nao e um registro.
+    pub fn compare_enabled(&self) -> bool {
+        use crate::crud_store::php_empty;
+        php_empty(self.cfg.key("groupBy"))
+            && match self.cfg.key("compare").and_then(|c| c.get("enabled")).filter(|v| !v.is_null()) {
+                Some(enabled) => !php_empty(Some(enabled)),
+                None => crate::settings::current().compare,
+            }
+    }
+
+    /// Uma linha por campo, uma celula por registro, na ordem dos ids. Os ids vem do cliente: sao
+    /// lidos pela consulta da listagem. None: nao sao de 2 a 10 registros dela.
+    pub async fn comparison(&mut self, given: &[Value]) -> laravel::Result<Option<Value>> {
+        let mut ids: Vec<String> = Vec::new();
+        for id in given.iter().filter(|v| matches!(v, Value::String(_) | Value::Number(_))).map(scalar_text) {
+            if !ids.contains(&id) {
+                ids.push(id);
+            }
+        }
+        if !(COMPARE_MIN..=COMPARE_MAX).contains(&ids.len()) {
+            return Ok(None);
+        }
+        let kind = self.cfg.column_type("id").unwrap_or("bigint").to_owned();
+        let keys: Vec<db::Value<'static>> = ids.iter().filter_map(|id| filters::bind(&kind, id)).collect();
+        let key = format!("{}.id", self.cfg.table);
+        let found = self.base_query().await?.filter(col(key).is_in(keys)).get::<JsonRow>().await?;
+        let found: Vec<Map<String, Value>> = found.into_iter().map(|JsonRow(r)| self.visible_row(r)).collect();
+        let rows: Vec<Map<String, Value>> =
+            ids.iter().filter_map(|id| found.iter().find(|r| r.get("id").map(scalar_text).as_ref() == Some(id)).cloned()).collect();
+        if rows.len() < COMPARE_MIN {
+            return Ok(None);
+        }
+
+        // Todas as colunas que a pessoa pode ler, tambem as que ela tirou da listagem.
+        let chosen = std::mem::take(&mut self.columns);
+        let cols: Vec<Col> = self.visible_columns().into_iter().filter(|c| c.kind != "password").cloned().collect();
+        self.columns = chosen;
+        let shown = self.relation_values(&cols, &rows).await?;
+        let mut fields = Vec::new();
+        for c in &cols {
+            let mut cells = Vec::new();
+            for (i, row) in rows.iter().enumerate() {
+                let raw = row.get(&c.field).cloned().unwrap_or(Value::Null);
+                let display = shown.get(&c.field).and_then(|v| v[i].clone()).unwrap_or_else(|| raw.clone());
+                cells.push(self.listing_cell(c, &raw, &display, row));
+            }
+            let same = cells.iter().all(|cell| *cell == cells[0]);
+            fields.push(json!({ "field": c.field, "label": c.label, "same": same, "cells": cells }));
+        }
+        let records: Vec<Value> = rows.iter().map(|r| json!({ "id": r.get("id") })).collect();
+        Ok(Some(json!({ "records": records, "fields": fields })))
     }
 
     // ── Acoes em massa ──────────────────────────────────────────────────────

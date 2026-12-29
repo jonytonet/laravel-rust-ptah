@@ -414,6 +414,8 @@ const UI: &[(&str, &str, &str)] = &[
     ("crud_conflict_merged_by", "Também foi mantido o que :name mudou enquanto você editava: :fields.", "Also kept, changed by :name while you were editing: :fields."),
     ("crud_record_gone", "Este registro foi excluído ou não está mais disponível. Suas alterações não foram salvas.", "This record was deleted or is no longer available. Your changes were not saved."),
     ("kanban_already_moved", "Outra pessoa já moveu este cartão. O quadro foi atualizado.", "This card was already moved by another person. The board was updated."),
+    ("compare_choose", "Selecione de :min a :max registros da lista para comparar.", "Select :min to :max records of the list to compare."),
+    ("cfg_feature_compare", "Comparar os registros selecionados lado a lado", "Compare the selected records side by side"),
     ("cfg_feature_conflict_check", "Avisar quando duas pessoas editam o mesmo registro", "Warn when two people edit the same record"),
     ("kanban_move_not_allowed", "Este card não pode ir para essa coluna.", "This card cannot move to that column."),
     ("history_system", "sistema", "system"),

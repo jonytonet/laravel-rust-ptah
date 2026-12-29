@@ -542,6 +542,7 @@ impl ServiceProvider for PtahServiceProvider {
                 route.get("/ptah/api/crud/{screen}/columns", listing::columns);
                 route.post("/ptah/api/crud/{screen}/columns/reset", listing::reset_columns);
                 route.post("/ptah/api/crud/{screen}/bulk", listing::bulk);
+                route.post("/ptah/api/crud/{screen}/compare", listing::compare);
                 route.post("/ptah/api/crud/{screen}/export", export::start);
                 route.get("/ptah/api/crud/{screen}/lookup/{field}", listing::lookup);
                 route.post("/ptah/api/crud/{screen}/lookup/{field}", listing::lookup);

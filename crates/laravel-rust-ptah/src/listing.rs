@@ -20,7 +20,7 @@ use serde_json::{Map, Value, json};
 use crate::config::{self, ScreenConfig, scalar_text};
 use crate::filters::QUICK_PERIODS;
 use crate::qs;
-use crate::runtime::{FILTER_EMPTY, FILTER_FILLED, FILTER_LIST_MAX, Runtime, options};
+use crate::runtime::{COMPARE_MAX, COMPARE_MIN, FILTER_EMPTY, FILTER_FILLED, FILTER_LIST_MAX, Runtime, options};
 use crate::screens;
 
 /// A tela e a config dela para este pedido (sem as colunas negadas a esta pessoa).
@@ -122,6 +122,21 @@ pub async fn bulk(Params(key): Params<String>, request: Request) -> laravel::Res
     let (ok, remaining) = crud.bulk(&action, &ids, &request).await?;
     let answer = json!({ "ok": ok, "remaining": remaining, "messages": crud.messages });
     Ok(if ok { Json(answer).into_response() } else { unprocessable(answer) })
+}
+
+/// De 2 a 10 registros da listagem lado a lado: `POST {ids, state}`.
+pub async fn compare(Params(key): Params<String>, request: Request) -> laravel::Result<Response> {
+    let input = body(&request);
+    let mut crud = Runtime::new(&key, &request, false).await?;
+    if !crud.compare_enabled() {
+        return Err(laravel::abort_with(403, crate::lang::t("crud_permission_denied")));
+    }
+    crud.apply_state(input.get("state").unwrap_or(&Value::Null)).await?;
+    let ids = input.get("ids").and_then(Value::as_array).cloned().unwrap_or_default();
+    Ok(match crud.comparison(&ids).await? {
+        Some(answer) => Json(answer).into_response(),
+        None => unprocessable(json!({ "message": crate::lang::tr("compare_choose", &[("min", &COMPARE_MIN.to_string()), ("max", &COMPARE_MAX.to_string())]) })),
+    })
 }
 
 pub async fn lookup(Params((key, field)): Params<(String, String)>, request: Request) -> laravel::Result<impl IntoResponse> {
