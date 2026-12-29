@@ -317,13 +317,13 @@ pub async fn reset<U: AuthUser>(passwords: Passwords<U>, request: Request) -> la
     Ok(answer(true, json!({ "redirect": "/login", "message": t(msg::RESET_OK), "error": null })))
 }
 
-pub async fn logout<U: AuthUser>(auth: Auth<U>) -> laravel::Result<Response> {
-    auth.logout().await?;
+pub async fn logout<U: AuthUser>(auth: Auth<U>, request: Request) -> laravel::Result<Response> {
+    crate::impersonation::sign_out(&auth, &request).await?;
     Ok(Json(json!({ "ok": true, "redirect": "/login" })).into_response())
 }
 
 /// O `POST /logout` das paginas (formulario comum): sai e volta ao login.
-pub async fn logout_redirect<U: AuthUser>(auth: Auth<U>) -> laravel::Result<Redirect> {
-    auth.logout().await?;
+pub async fn logout_redirect<U: AuthUser>(auth: Auth<U>, request: Request) -> laravel::Result<Redirect> {
+    crate::impersonation::sign_out(&auth, &request).await?;
     Ok(Redirect::to("/login"))
 }

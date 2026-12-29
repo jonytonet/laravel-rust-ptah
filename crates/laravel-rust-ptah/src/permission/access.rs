@@ -68,6 +68,15 @@ pub async fn index(request: Request) -> laravel::Result<Response> {
     )
     .select_as::<JsonRow>()
     .await? };
+    // "Entrar como este usuario": so para quem pode, e nunca na linha de um MASTER ou na propria.
+    let enter = crate::impersonation::allowed(&request).await?;
+    let mut enterable = std::collections::HashMap::new();
+    if enter {
+        let me = service::user_of(&request).await?;
+        for id in &ids {
+            enterable.insert(*id, crate::impersonation::may_enter(me, *id).await?);
+        }
+    }
     let data: Vec<Value> = rows
         .iter()
         .map(|JsonRow(u)| {
@@ -77,7 +86,11 @@ pub async fn index(request: Request) -> laravel::Result<Response> {
                 .filter(|JsonRow(b)| b.get("user_id").and_then(Value::as_i64) == id)
                 .map(|JsonRow(b)| json!({ "id": b.get("id"), "name": s(b, "name"), "master": b.get("is_master") == Some(&json!(true)), "company": b.get("company").cloned().unwrap_or(Value::Null) }))
                 .collect();
-            json!({ "id": id, "name": s(u, "name"), "email": s(u, "email"), "roles": roles })
+            let mut person = json!({ "id": id, "name": s(u, "name"), "email": s(u, "email"), "roles": roles });
+            if enter {
+                person["impersonate"] = json!(id.and_then(|id| enterable.get(&id)).copied().unwrap_or(false));
+            }
+            person
         })
         .collect();
     let roles: Vec<Value> = db::table("ptah_roles")
@@ -97,11 +110,14 @@ pub async fn index(request: Request) -> laravel::Result<Response> {
         .iter()
         .map(|JsonRow(c)| json!({ "id": c.get("id"), "name": s(c, "name") }))
         .collect();
-    Ok(Json(json!({
+    let mut body = json!({
         "data": data, "meta": meta(page, USERS_PER_PAGE, total, rows.len()), "roles": roles, "companies": companies,
         "can_send_link": crate::auth::enabled(),
-    }))
-    .into_response())
+    });
+    if enter {
+        body["impersonate_url"] = json!(crate::impersonation::URL);
+    }
+    Ok(Json(body).into_response())
 }
 
 /// `GET /ptah/api/admin/access/users/{id}`.
@@ -329,11 +345,16 @@ pub async fn audit(request: Request) -> laravel::Result<Response> {
         .map(|JsonRow(r)| {
             let at = s(r, "created_at");
             let display = crate::php::parse_datetime(&at).map(|dt| crate::php::date_format(dt, "d/m/Y H:i:s", crate::lang::Lang::PtBr));
-            json!({
+            let mut entry = json!({
                 "id": r.get("id"), "created_at": if at.is_empty() { Value::Null } else { json!(at) }, "created_at_display": display,
                 "user_id": r.get("user_id"), "resource_key": r.get("resource_key"), "action": s(r, "action"), "result": s(r, "result"),
                 "ip_address": r.get("ip_address"),
-            })
+            });
+            // Em quem se entrou e por que, so nestas entradas.
+            if let Some(detail) = crate::impersonation::detail(r) {
+                entry["detail"] = json!(detail);
+            }
+            entry
         })
         .collect();
     Ok(Json(json!({ "data": data, "meta": meta(page, AUDIT_PER_PAGE, total, rows.len()) })).into_response())

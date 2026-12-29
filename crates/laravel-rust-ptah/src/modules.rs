@@ -67,6 +67,10 @@ pub struct ModulesConfig {
     pub admin_email: String,
     #[env("PTAH_ADMIN_PASSWORD")]
     pub admin_password: Option<String>,
+    /// `ptah.impersonation.enabled`: entrar como outro usuario pela tela de usuarios (precisa do
+    /// modulo de permissoes). Para o MASTER e para quem tem `read` em `ptah.impersonate`.
+    #[env("PTAH_IMPERSONATION", default = false)]
+    pub impersonation: bool,
     /// `ptah.structure_editor`: sem o modulo de permissoes, a tela de empresas fica fechada
     /// (ninguem e distinguivel de um administrador); `true` abre para quem esta logado.
     #[env("PTAH_STRUCTURE_EDITOR", default = false)]
@@ -98,6 +102,7 @@ impl ModulesConfig {
             admin_name: "Admin".into(),
             admin_email: "admin@admin.com".into(),
             admin_password: None,
+            impersonation: false,
             structure_editor: false,
             config_editor: false,
         }

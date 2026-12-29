@@ -7,11 +7,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 **Versioning policy.** 0.1.x: bug fixes and parity fixes with ptah PHP. 0.2.0: new features that
 change the crate's API, a breaking change, or the move to Laravel for Rust 0.2. 0.3.0: a new provider
-API (`action_visibility`), still on Laravel for Rust 0.2. 0.4.0: Laravel for Rust 0.7 or newer. 0.5.0 and 0.6.0: new
+API (`action_visibility`), still on Laravel for Rust 0.2. 0.4.0: Laravel for Rust 0.7 or newer. 0.5.0 to 0.7.0: new
 features. 1.0: when Laravel for
 Rust leaves beta.
 
 ## [Unreleased]
+
+## [0.7.0] - 2026-12-29
+
+### Added
+
+- **Enter as another user.** With `PTAH_IMPERSONATION=true`, the Users screen has a button that opens the
+  application as another person. It is for a MASTER, or for a role with `read` on the object `ptah.impersonate`.
+  Nobody enters as a MASTER, and a reason is required. A bar on every page has the way back, the start and the
+  end go to the permission audit, and the record history shows both people. The password, e-mail, two-factor, and
+  sessions of the person stay locked meanwhile, and the
+  middleware `ptah::require_own_account` locks pages of your application the same way.
+  `ptah::impersonator(&request)` says who is behind a request. Needs `@ptah-ui/kit` 0.5.0.
 
 ## [0.6.0] - 2026-12-29
 

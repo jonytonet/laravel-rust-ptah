@@ -37,7 +37,7 @@ laravel new my-app --rust
 cd my-app
 
 # 2. The crate
-cargo add laravel-rust-ptah        # or, in Cargo.toml: laravel-rust-ptah = "0.6"
+cargo add laravel-rust-ptah        # or, in Cargo.toml: laravel-rust-ptah = "0.7"
 ```
 
 3. Register the provider in `src/app.rs` (a package's commands only exist once its provider is
@@ -553,6 +553,13 @@ becomes a page + object; `--role=Sales --grant=read,update` adds actions).
   `/ptah-audit`, `/ptah-permission-guide` (MASTER only). `laravel ptah:audit-prune [--dry-run]`.
 - **Gate driver**: `PTAH_PERMISSION_DRIVER=gate` + `PtahServiceProvider::new().gate(MyGate)`: a screen
   asks `allows_ability("{identifier}.{action}")` and a column `allows_ability(colsPermission)`.
+- **Enter as another user** (`PTAH_IMPERSONATION=true`): a button in the Users screen opens the application as
+  another person, to see what they see. It is for a MASTER, or for a role with `read` on the object
+  `ptah.impersonate`; never in the account of a MASTER, and always with a reason. A bar on every page has the way
+  back, the audit keeps the start and the end, and the record history shows both people. The e-mail, password,
+  two-factor, and sessions of the person stay locked meanwhile; `ptah::require_own_account` locks your own sensitive pages, and
+  `ptah::impersonator(&request).await?` says who is behind a request. The framework's login event fires on the way in and on the way back:
+  a listener that keeps the "last login" should ask `ptah::impersonator` first.
 
 Differences from PHP: the automatic menu (`config` driver) hides a screen the user cannot read; the
 MASTER link of `ptah:seed-defaults` is global; there is no company cache (small, always fresh
@@ -797,6 +804,7 @@ The Laravel for Rust 0.1.4 skeleton is React only (there is no Vue starter). `la
 | `PTAH_PERMISSION_AUDIT` / `_AUDIT_DENIED` / `_AUDIT_MASTER` | `false` / `true` / `false` | Audit |
 | `PTAH_PERMISSION_AUDIT_RETENTION_DAYS` | `90` | Window of `ptah:audit-prune` |
 | `PTAH_PERMISSION_ALLOW_GUEST` | `false` | Guests pass |
+| `PTAH_IMPERSONATION` | `false` | Enter as another user, from the Users screen |
 | `PTAH_ADMIN_NAME` / `_EMAIL` / `_PASSWORD` | | The admin of `ptah:seed-defaults` (no password: a random one, shown once) |
 | `PTAH_LOGO_DISK` | `public` | Disk of the company logos |
 | `PTAH_STRUCTURE_EDITOR` / `PTAH_CONFIG_EDITOR` | `false` | Without RBAC: open the company/settings screens / the config editor |
@@ -882,11 +890,11 @@ The Laravel for Rust 0.1.4 skeleton is React only (there is no Vue starter). `la
   (`@ptah-ui/kit` 0.4).
 - **1.0** — when Laravel for Rust leaves beta.
 
-Depend on `laravel-rust-ptah = "0.6"` (not an exact `=0.6.0`: `ptah:upgrade-check` warns about it).
+Depend on `laravel-rust-ptah = "0.7"` (not an exact `=0.7.0`: `ptah:upgrade-check` warns about it).
 
 **From 0.3 or older**, update Laravel for Rust first:
 
-1. In `Cargo.toml`, set `laravel-rust = "0.7"` and `laravel-rust-ptah = "0.6"`, then `cargo update`.
+1. In `Cargo.toml`, set `laravel-rust = "0.7"` and `laravel-rust-ptah = "0.7"`, then `cargo update`.
 2. Follow the upgrade guide of Laravel for Rust (`docs/upgrade.md` of the `laravel-rust` crate), one
    version at a time. The change that every application meets: in `database/migrations`, including the
    files that `ptah:forge` wrote, `AnyTransaction` is now `Transaction`.

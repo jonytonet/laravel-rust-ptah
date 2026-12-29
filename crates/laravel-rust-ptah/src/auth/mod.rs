@@ -177,6 +177,31 @@ pub(crate) async fn send_reset_link<U: AuthUser>(passwords: &laravel::auth::Pass
         .map(|_| ())
 }
 
+/// A resposta de uma mudanca do perfil recusada porque alguem esta dentro da conta de outra pessoa,
+/// no formato de cada acao (o segredo e os codigos vazios, a lista de sessoes como esta).
+pub(crate) async fn locked_profile(request: &Request, user: i64, message: &str) -> laravel::Result<Response> {
+    let path = request.path();
+    let session = request.session()?;
+    if path.ends_with("/totp/confirm") && session.get::<serde_json::Value>(store::PENDING_TOTP).is_none() {
+        return Err(laravel::abort_with(409, crate::lang::t("auth_no_totp_setup")));
+    }
+    let account = store::UserRef { id: serde_json::json!(user) };
+    let mut body = serde_json::json!({
+        "error": message, "errors": {}, "messages": [crate::admin::toast(message, "danger")], "profile": profile::payload_of(&account).await?,
+    });
+    if path.ends_with("/two-factor/totp") {
+        body["secret"] = serde_json::Value::Null;
+        body["qr"] = serde_json::Value::Null;
+    }
+    if path.ends_with("/two-factor/totp") || path.ends_with("/recovery-codes") {
+        body["recovery_codes"] = serde_json::json!([]);
+    }
+    if path.contains("/auth/sessions") {
+        body["sessions"] = sessions::list(&account, &session.id()).await?.into();
+    }
+    Ok(respond::answer(false, body))
+}
+
 /// As rotas do modulo, no grupo `web` (sessao e CSRF). Os caminhos e nomes
 /// sao os do ptah PHP (routes/ptah-auth.php e routes/ptah-api.php).
 pub(crate) fn routes<U: AuthUser>(route: &mut Router) {
@@ -203,20 +228,20 @@ pub(crate) fn routes<U: AuthUser>(route: &mut Router) {
             route.get("/dashboard", pages::dashboard);
         }
         route.get("/ptah/api/auth/profile", profile::show::<U>);
-        route.put("/ptah/api/auth/profile", profile::update::<U>);
-        route.put("/ptah/api/auth/password", profile::password::<U>);
+        route.put("/ptah/api/auth/profile", profile::update::<U>).middleware(crate::impersonation::own_profile);
+        route.put("/ptah/api/auth/password", profile::password::<U>).middleware(crate::impersonation::own_profile);
         route.post("/ptah/api/auth/photo", profile::photo::<U>);
         route.delete("/ptah/api/auth/photo", profile::remove_photo::<U>);
         route.put("/ptah/api/auth/appearance", profile::appearance::<U>);
         // O claro/escuro da barra do topo do layout (ptah.appearance.theme-mode).
         route.post("/ptah/appearance/theme-mode", profile::theme_mode::<U>);
-        route.post("/ptah/api/auth/two-factor/totp", profile::start_totp::<U>);
-        route.post("/ptah/api/auth/two-factor/totp/confirm", profile::confirm_totp::<U>);
-        route.post("/ptah/api/auth/two-factor/email-method", profile::email_method::<U>);
-        route.post("/ptah/api/auth/two-factor/disable", profile::disable::<U>);
-        route.post("/ptah/api/auth/two-factor/recovery-codes", profile::recovery_codes::<U>);
+        route.post("/ptah/api/auth/two-factor/totp", profile::start_totp::<U>).middleware(crate::impersonation::own_profile);
+        route.post("/ptah/api/auth/two-factor/totp/confirm", profile::confirm_totp::<U>).middleware(crate::impersonation::own_profile);
+        route.post("/ptah/api/auth/two-factor/email-method", profile::email_method::<U>).middleware(crate::impersonation::own_profile);
+        route.post("/ptah/api/auth/two-factor/disable", profile::disable::<U>).middleware(crate::impersonation::own_profile);
+        route.post("/ptah/api/auth/two-factor/recovery-codes", profile::recovery_codes::<U>).middleware(crate::impersonation::own_profile);
         route.get("/ptah/api/auth/sessions", sessions::index::<U>);
-        route.delete("/ptah/api/auth/sessions/{session}", sessions::revoke::<U>);
-        route.delete("/ptah/api/auth/sessions", sessions::revoke_others::<U>);
+        route.delete("/ptah/api/auth/sessions/{session}", sessions::revoke::<U>).middleware(crate::impersonation::own_profile);
+        route.delete("/ptah/api/auth/sessions", sessions::revoke_others::<U>).middleware(crate::impersonation::own_profile);
     });
 }

@@ -69,6 +69,7 @@ mod form;
 mod gate;
 mod global_search;
 mod hooks;
+mod impersonation;
 mod install;
 // F5-B: a stack Vue do ptah:install / ptah:forge.
 mod install_vue;
@@ -126,6 +127,7 @@ pub use notification::{
 pub use system_settings::{SettingDef, SettingsConfig, reset_setting, set_setting, setting, setting_in, setting_or};
 pub use permission::{can, can_in, can_manage_config, can_manage_structure, clear_permission_cache, has_role, is_master, permissions, require_master, require_permission};
 pub use history::record_history;
+pub use impersonation::{Impersonator, impersonator, require_own_account};
 pub use realtime::{PtahScreenChanged, crud_channels, screen_changed};
 pub use row::JsonRow;
 pub use screens::Screen;
@@ -164,6 +166,7 @@ pub struct PtahServiceProvider {
     app_gate: Option<std::sync::Arc<dyn Gate>>,
     /// As rotas da tela de usuarios do RBAC, com o tipo do usuario do app.
     access: Option<fn(&mut Router)>,
+    impersonation: Option<fn(&mut Router)>,
     /// As configuracoes do sistema declaradas (`setting`, `settings`): o `config/ptah-settings.php`.
     settings: Vec<(String, system_settings::SettingDef)>,
     /// Os widgets do dashboard (grupo, definicao): o `config/ptah-dashboard.php` do PHP.
@@ -206,6 +209,7 @@ impl PtahServiceProvider {
     pub fn auth_with<U: AuthUser>(mut self, options: AuthOptions) -> Self {
         shell::set_user::<U>();
         self.access = Some(permission::access::routes::<U>);
+        self.impersonation = Some(impersonation::routes::<U>);
         self.auth = Some(auth::routes::<U>);
         self.auth_options = options;
         self
@@ -302,6 +306,7 @@ impl PtahServiceProvider {
     pub fn user<U: AuthUser>(mut self) -> Self {
         shell::set_user::<U>();
         self.access = Some(permission::access::routes::<U>);
+        self.impersonation = Some(impersonation::routes::<U>);
         self
     }
 
@@ -411,6 +416,7 @@ impl ServiceProvider for PtahServiceProvider {
             app.migrations().add(ai_migrations());
         }
         let access_routes = self.access;
+        let impersonation_routes = self.impersonation;
         let attachment_upload_mb = {
             let kb = app.config().section::<PtahConfig>().attachments_max_kb.max(1);
             usize::try_from((kb.saturating_mul(attachments::MAX_FILES as u64) / 1024).saturating_add(2)).unwrap_or(usize::MAX)
@@ -497,6 +503,11 @@ impl ServiceProvider for PtahServiceProvider {
                         register(route);
                     }
                 });
+                // Nao so para o MASTER: o objeto `ptah.impersonate` tambem abre, e a volta roda como a
+                // pessoa em quem se entrou.
+                if let (true, Some(register)) = (modules.impersonation, impersonation_routes) {
+                    route.middleware(Authenticate).group(register);
+                }
                 route.middleware(Authenticate).group(|route| {
                     for (path, ..) in page::ADMIN_PAGES.iter().filter(|(_, _, _, master)| *master) {
                         if access_routes.is_none() && (*path == "/ptah-users-acl" || *path == "/ptah-audit") {

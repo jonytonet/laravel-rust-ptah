@@ -277,6 +277,8 @@ pub struct Origin {
     pub user_agent: Option<String>,
     pub uri: Option<String>,
     pub method: Option<String>,
+    /// Quem esta de verdade dentro da conta deste usuario (`ptah::impersonator`).
+    pub impersonator: Option<i64>,
 }
 
 impl Origin {
@@ -286,6 +288,7 @@ impl Origin {
             user_agent: request.header("user-agent").map(str::to_owned),
             uri: Some(request.uri().to_string()),
             method: Some(request.method().as_str().to_owned()),
+            impersonator: None,
         }
     }
 }
@@ -338,18 +341,26 @@ async fn warn_unknown(key: &str) {
 
 /// Uma linha em `ptah_permission_audits`; uma falha nunca derruba o pedido.
 async fn audit(user: i64, company: Option<i64>, key: &str, action: &str, result: &str, origin: &Origin) {
-    let context = json!({ "uri": origin.uri, "method": origin.method }).to_string();
+    let mut about = json!({ "uri": origin.uri, "method": origin.method });
+    if let Some(by) = origin.impersonator {
+        about["impersonator_id"] = json!(by);
+    }
+    if let Err(error) = insert_audit(user, company, key, action, result, origin, &about).await {
+        tracing::debug!(%error, "ptah: the permission audit failed");
+    }
+}
+
+pub(crate) async fn insert_audit(user: i64, company: Option<i64>, key: &str, action: &str, result: &str, origin: &Origin, about: &Value) -> laravel::Result<()> {
+    let context = about.to_string();
     let ip = origin.ip.clone();
     let agent = origin.user_agent.clone();
-    let written = db::query!(
+    db::query!(
         "INSERT INTO ptah_permission_audits (user_id, company_id, resource_key, action, result, ip_address, user_agent, context, created_at) \
          VALUES ({user}, {company}, {key}, {action}, {result}, {ip}, {agent}, CAST({context} AS json), CURRENT_TIMESTAMP)"
     )
     .insert()
-    .await;
-    if let Err(error) = written {
-        tracing::debug!(%error, "ptah: the permission audit failed");
-    }
+    .await?;
+    Ok(())
 }
 
 /// `getRoleNames`: os nomes dos papeis ativos do usuario no escopo (identidade, nao gate).

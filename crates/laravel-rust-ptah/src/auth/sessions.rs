@@ -85,7 +85,7 @@ async fn rows(account: &UserRef) -> laravel::Result<Vec<Map<String, Value>>> {
     Ok(rows.into_iter().map(|JsonRow(row)| row).collect())
 }
 
-async fn list(account: &UserRef, current: &str) -> laravel::Result<Vec<Value>> {
+pub(super) async fn list(account: &UserRef, current: &str) -> laravel::Result<Vec<Value>> {
     if !options().session_protection {
         return Ok(Vec::new());
     }

@@ -126,7 +126,8 @@ async fn can_as(request: &Request, user: Option<i64>, key: &str, action: &str, c
         return Ok(false);
     }
     let company = service::resolve_company(company, Some(request)).await?;
-    service::check(user, key, action, company, &Origin::of(request)).await
+    let origin = Origin { impersonator: crate::impersonation::inside(request, user).map(|by| by.id), ..Origin::of(request) };
+    service::check(user, key, action, company, &origin).await
 }
 
 // ── Os helpers publicos ─────────────────────────────────────────────────────

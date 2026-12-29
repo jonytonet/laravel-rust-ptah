@@ -99,11 +99,14 @@ pub(crate) async fn write(table: &str, id: &Value, event: &str, changes: Map<Str
     }
 }
 
-async fn insert(table: &str, id: &Value, event: &str, changes: Map<String, Value>, request: Option<&Request>) -> laravel::Result<()> {
+async fn insert(table: &str, id: &Value, event: &str, mut changes: Map<String, Value>, request: Option<&Request>) -> laravel::Result<()> {
     let (user, company) = match request {
         Some(request) => (crate::permission::service::user_of(request).await?, crate::company::current(request).await?),
         None => (None, None),
     };
+    if let Some(by) = request.and_then(|request| crate::impersonation::inside(request, user)) {
+        changes.insert(crate::impersonation::HISTORY_KEY.into(), json!([by.id, by.name]));
+    }
     let values = Values::new()
         .set("subject_type", table.to_owned())
         .set("subject_id", scalar_text(id))
@@ -282,7 +285,7 @@ pub(crate) async fn items(cfg: &ScreenConfig, id: &str) -> laravel::Result<Vec<V
                 Some(Value::String(text)) => serde_json::from_str::<Map<String, Value>>(text).unwrap_or_default(),
                 _ => Map::new(),
             };
-            for (field, pair) in &stored {
+            for (field, pair) in stored.iter().filter(|(field, _)| *field != crate::impersonation::HISTORY_KEY) {
                 let Some(c) = cols.iter().find(|c| c.field == *field) else {
                     hidden += 1;
                     continue;
@@ -297,7 +300,7 @@ pub(crate) async fn items(cfg: &ScreenConfig, id: &str) -> laravel::Result<Vec<V
             let who = match h.get("user_id").and_then(Value::as_i64) {
                 Some(user) => names.get(&user).cloned().unwrap_or_else(|| format!("#{user}")),
                 None => t("history_system").to_owned(),
-            };
+            } + &crate::impersonation::by_whom(&stored);
             json!({ "when": when, "who": who, "event": h.get("event").map(scalar_text).unwrap_or_default(), "changes": changes, "hidden": hidden })
         })
         .collect())

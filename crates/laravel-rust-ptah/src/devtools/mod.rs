@@ -135,7 +135,7 @@ pub(crate) async fn can_read(table: &str, user: Option<&Value>, company: Option<
     if settings.gate_driver() {
         return Ok(None);
     }
-    let origin = crate::permission::service::Origin { ip: None, user_agent: Some("ptah-cli".into()), uri: None, method: None };
+    let origin = crate::permission::service::Origin { ip: None, user_agent: Some("ptah-cli".into()), uri: None, method: None, impersonator: None };
     Ok(Some(crate::permission::service::check(Some(user), &key, "read", company, &origin).await?))
 }
 

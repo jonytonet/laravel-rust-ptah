@@ -173,12 +173,16 @@ pub(crate) async fn me_payload(request: &Request, user: Option<&Value>) -> larav
         }
         None => None,
     };
-    Ok(json!({
+    let mut payload = json!({
         "user": person,
         "company_id": company,
         "locale": crate::lang::current().code(),
         "screens": screens::keys(),
-    }))
+    });
+    if let Some(by) = crate::impersonation::inside(request, crate::permission::service::int_id(user)) {
+        payload["impersonation"] = crate::impersonation::bar(&by);
+    }
+    Ok(payload)
 }
 
 /// A prop `ptah` de toda pagina com o layout: o boot (menu e "me") na primeira
