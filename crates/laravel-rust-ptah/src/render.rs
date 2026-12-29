@@ -73,10 +73,14 @@ pub fn cell(col: &Col, value: &Value, row: &Map<String, Value>) -> String {
         }
     }
 
-    // A listagem mostra o texto de um formatado, nunca as tags (1.73.0).
+    // A listagem mostra um texto formatado numa linha, so com negrito, italico e sublinhado
+    // (1.74.0). Um renderer recebe o texto sem tag nenhuma.
+    let mut inline = None;
     if col.kind == "richtext" && let Value::String(html) = &shown {
-        let short = renderer.is_empty() && helper.is_empty() && col.get("_wholeText").is_none();
-        shown = Value::String(if short { crate::rich_text::excerpt(html) } else { crate::rich_text::text(html) });
+        if renderer.is_empty() && helper.is_empty() {
+            inline = Some(crate::rich_text::inline(html, col.get("_wholeText").is_some()));
+        }
+        shown = Value::String(crate::rich_text::text(html));
     }
 
     if crate::repeater::is(col) {
@@ -89,7 +93,12 @@ pub fn cell(col: &Col, value: &Value, row: &Map<String, Value>) -> String {
         shown = Value::String(crate::links::text(value));
     }
 
-    let rendered = if links && renderer.is_empty() && helper.is_empty() { crate::links::html(value, col.get("_wholeText").is_some()) } else { apply(col, &shown, row, &helper) };
+    let formatted = inline.as_ref().is_some_and(|text| text.contains('<'));
+    let rendered = if links && renderer.is_empty() && helper.is_empty() {
+        crate::links::html(value, col.get("_wholeText").is_some())
+    } else {
+        inline.unwrap_or_else(|| apply(col, &shown, row, &helper))
+    };
 
     let icon = col.text("colsCellIcon");
     let icon = if icon.is_empty() { String::new() } else { format!("<span class=\"{} mr-1\"></span>", escape(&icon_class(&icon))) };
@@ -102,6 +111,8 @@ pub fn cell(col: &Col, value: &Value, row: &Map<String, Value>) -> String {
     let class = if class.is_empty() { String::new() } else { format!(" {}", escape(&class)) };
 
     if !icon.is_empty() || !style.is_empty() || !class.is_empty() {
+        // Dentro de uma caixa flex cada tag seria um item, sem os espacos entre elas.
+        let rendered = if formatted { format!("<span>{rendered}</span>") } else { rendered };
         return format!("<span{style} class=\"inline-flex items-center{class}\">{icon}{rendered}</span>");
     }
     rendered

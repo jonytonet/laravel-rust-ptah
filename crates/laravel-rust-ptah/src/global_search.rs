@@ -50,6 +50,8 @@ async fn group(key: &str, page: &str, term: &str, request: &Request) -> laravel:
 
 /// O texto de uma celula, sem as marcas.
 pub(crate) fn cell_text(html: &str) -> String {
+    // Negrito, italico e sublinhado podem estar no meio de uma palavra.
+    let html = ["strong", "em", "u"].iter().fold(html.to_owned(), |text, tag| text.replace(&format!("<{tag}>"), "").replace(&format!("</{tag}>"), ""));
     let mut plain = String::with_capacity(html.len());
     let mut inside = false;
     for ch in html.chars() {

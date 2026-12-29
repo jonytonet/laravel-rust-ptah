@@ -30,6 +30,9 @@ static BREAKS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"<(?:br|/?(?:p|h2|
 #[allow(clippy::unwrap_used)]
 static ANY_TAG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"<[^>]*>").unwrap());
 
+#[allow(clippy::unwrap_used)]
+static PARTS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"<(/?)([a-z0-9]+)[^>]*>|[^<]+").unwrap());
+
 /// O que entra e o que sai.
 fn tag_for(name: &str) -> Option<&'static str> {
     Some(match name {
@@ -162,26 +165,80 @@ pub(crate) fn clean(html: &str) -> String {
     if plain(&out).is_empty() { String::new() } else { out }
 }
 
-/// O texto numa linha, sem tag nenhuma: o que a celula, a exportacao e o historico mostram.
+/// O texto numa linha, sem tag nenhuma: o que a exportacao e o historico mostram.
 pub(crate) fn text(html: &str) -> String {
     plain(&clean(html))
 }
 
-/// O comeco do texto, para uma celula.
-pub(crate) fn excerpt(html: &str) -> String {
-    let text = text(html);
-    if text.chars().count() <= EXCERPT {
-        return text;
+/// O texto numa linha so com negrito, italico e sublinhado: o que a celula da listagem mostra.
+/// O limite conta as letras, nao as tags.
+pub(crate) fn inline(html: &str, whole: bool) -> String {
+    let clean = clean(html);
+    let cut = !whole && plain(&clean).chars().count() > EXCERPT;
+    let mut out = String::with_capacity(clean.len());
+    let (mut marks, mut open): (Vec<&str>, Vec<&str>) = (Vec::new(), Vec::new());
+    let mut size = 0;
+    let mut space = false;
+    'parts: for part in PARTS.captures_iter(&clean) {
+        if let Some(tag) = part.get(2) {
+            match tag.as_str() {
+                "s" | "a" => {}
+                "strong" | "em" | "u" if part[1].is_empty() => marks.push(tag.as_str()),
+                "strong" | "em" | "u" => {
+                    marks.pop();
+                }
+                _ => space = true,
+            }
+            continue;
+        }
+        let text = unescape(&part[0]);
+        let mut rest = text.as_str();
+        while !rest.is_empty() {
+            let word = rest.trim_start();
+            space = space || word.len() < rest.len();
+            let end = word.find(char::is_whitespace).unwrap_or(word.len());
+            rest = &word[end..];
+            let word = &word[..end];
+            if word.is_empty() {
+                break;
+            }
+            let gap = usize::from(space && size > 0);
+            if cut && size + gap >= EXCERPT {
+                break 'parts;
+            }
+            // As marcas fecham e abrem em volta das palavras, nunca em volta de um espaco sozinho.
+            let same = open.iter().zip(&marks).take_while(|(a, b)| a == b).count();
+            for mark in open[same..].iter().rev() {
+                out.push_str(&format!("</{mark}>"));
+            }
+            out.push_str(&" "[..gap]);
+            for mark in &marks[same..] {
+                out.push_str(&format!("<{mark}>"));
+            }
+            open.clone_from(&marks);
+            let word: String = word.chars().take(if cut { EXCERPT - size - gap } else { usize::MAX }).collect();
+            out.push_str(&crate::render::escape(&word));
+            size += gap + word.chars().count();
+            space = false;
+        }
     }
-    let start: String = text.chars().take(EXCERPT).collect();
-    format!("{}…", start.trim_end())
+    for mark in open.iter().rev() {
+        out.push_str(&format!("</{mark}>"));
+    }
+    if cut {
+        out.push('…');
+    }
+    out
+}
+
+fn unescape(text: &str) -> String {
+    ENTITY.replace_all(text, |found: &regex::Captures<'_>| found.get(1).and_then(|name| entity(name.as_str())).map_or_else(|| found[0].to_owned(), String::from)).into_owned()
 }
 
 fn plain(clean: &str) -> String {
     let text = BREAKS.replace_all(clean, " ");
     let text = ANY_TAG.replace_all(&text, "");
-    let text = ENTITY.replace_all(&text, |found: &regex::Captures<'_>| found.get(1).and_then(|name| entity(name.as_str())).map_or_else(|| found[0].to_owned(), String::from));
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
+    unescape(&text).split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// Onde a tag termina: um `>` entre aspas nao a termina, salvo quando as aspas nunca fecham.
@@ -308,7 +365,7 @@ pub(crate) fn clean_fields(cfg: &ScreenConfig, data: &mut Map<String, Value>) {
 
 #[cfg(test)]
 mod tests {
-    use super::{clean, excerpt, text};
+    use super::{clean, inline, text};
 
     /// Os mesmos pares rodam nos portes em PHP e Go.
     #[test]
@@ -342,7 +399,28 @@ mod tests {
         }
         assert_eq!(text("<h2>Ol&aacute;, voc&ecirc;</h2><ul><li>a</li><li><b>b</b></li></ul>1 &lt; 2"), "Olá, você a b 1 < 2");
         assert_eq!(text("&nbsp;&yuml;&Agrave;&times;&#233;&hellip;"), "ÿÀ×é…");
-        assert_eq!(excerpt(&"á".repeat(130)), "á".repeat(120) + "…");
+        assert_eq!(inline(&"á".repeat(130), false), "á".repeat(120) + "…");
         assert_eq!(clean("é<ç>ã<p é>ó"), "é&lt;ç&gt;ã<p>ó</p>");
+    }
+
+    /// Os mesmos pares rodam nos portes em PHP e Go.
+    #[test]
+    fn a_celula_mantem_negrito_italico_e_sublinhado() {
+        let long = format!("<p>{} <b>bold tail</b></p>", "a".repeat(116));
+        let edge = format!("<b>{}</b> <u>x</u>", "é".repeat(119));
+        let cases = [
+            ("<blockquote><p>Cobrar na segunda. <strong>teste</strong></p></blockquote>", "Cobrar na segunda. <strong>teste</strong>".to_owned()),
+            ("<h2>T</h2><ul><li>a</li><li><i>b</i></li></ul><p><s>c</s> <a href='/x'><u>d</u></a></p>", "T a <em>b</em> c <u>d</u>".into()),
+            ("<b> a <i>b</i> </b>c<b> </b>", "<strong>a <em>b</em></strong> c".into()),
+            ("bo<b>ld</b><br><u>x&nbsp;y</u>", "bo<strong>ld</strong> <u>x y</u>".into()),
+            ("<b onclick=x>1 &lt; 2 & \"3\"</b><script>x</script>", "<strong>1 &lt; 2 &amp; &quot;3&quot;</strong>".into()),
+            (&long, format!("{} <strong>bol</strong>…", "a".repeat(116))),
+            (&edge, format!("<strong>{}</strong>…", "é".repeat(119))),
+            ("<p> </p>", String::new()),
+        ];
+        for (from, to) in cases {
+            assert_eq!(inline(from, false), to, "{from}");
+        }
+        assert!(inline(&long, true).ends_with("<strong>bold tail</strong>"));
     }
 }

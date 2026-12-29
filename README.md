@@ -275,8 +275,8 @@ The listing engine reads the same `crud_configs` keys as PHP and answers the sam
   one `jsonb` or text column. `"colsRepeater": "product=Product,required; qty=Quantity,number; unit=Unit,select(Box=box|Can=can)"`
   names the fields; `colsRepeaterMin` and `colsRepeaterMax` limit the lines.
 - **Formatted text.** `"colsTipo": "richtext"` draws an editor (bold, headings, lists, links). The server
-  writes the HTML again with a short list of tags, on saving and on opening; the listing and the exports
-  show the text without tags.
+  writes the HTML again with a short list of tags, on saving and on opening; the listing shows one line of
+  it, with bold, italic, and underline, and the exports show the text without tags.
 - **Search everything (Ctrl+K).** `PTAH_GLOBAL_SEARCH=true` puts a button in the top bar: the screens of
   the menu, and the records of each screen that opts in, `Screen::new("clients", "clients").page("/clients").global_search()`.
 - **Compare records.** `"compare": {"enabled": true}` adds "Compare" to the bar of the selected rows: 2
