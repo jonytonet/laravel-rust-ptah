@@ -88,6 +88,8 @@ pub struct Runtime {
     pub perms: Perms,
     /// As habilidades nomeadas da config (`actionPermission`, `permission`, `permissions.*`).
     abilities: Vec<(String, bool)>,
+    /// `colsRelacaoLink` -> a pagina que ele abre, so das telas que a pessoa pode ler.
+    relation_pages: Vec<(String, String)>,
     joins: Vec<Join>,
     joined: Vec<String>,
     distinct: bool,
@@ -162,7 +164,33 @@ impl Runtime {
             export: cfg.allows("export") && allowed(cfg.permission_gate("export")),
         };
 
-        Self::assemble(screen, cfg, user, company, abilities, perms, restore).await
+        let mut pages: Vec<(String, String)> = Vec::new();
+        for c in &cfg.cols {
+            let target = c.text("colsRelacaoLink");
+            let Some(page) = render::local_page(&target).filter(|_| !pages.iter().any(|(t, _)| *t == target)) else { continue };
+            let readable = match screens::by_page(&page) {
+                Some(other) => gate::can(&other, request, Action::Read).await?,
+                // Nao e uma tela do ptah: a propria pagina decide.
+                None => true,
+            };
+            if readable {
+                pages.push((target, page));
+            }
+        }
+        let mut runtime = Self::assemble(screen, cfg, user, company, abilities, perms, restore).await?;
+        runtime.relation_pages = pages;
+        Ok(runtime)
+    }
+
+    /// A celula como a listagem a desenha: com `colsRelacaoLink`, o texto abre o registro
+    /// relacionado na tela dele (o `listingCell` do PHP 1.73.0). A exportacao fica com o texto.
+    fn listing_cell(&self, c: &Col, raw: &Value, display: &Value, row: &Map<String, Value>) -> String {
+        let html = render::cell(c, display, row);
+        let target = c.text("colsRelacaoLink");
+        match self.relation_pages.iter().find(|(t, _)| *t == target) {
+            Some((_, page)) => render::relation_link(html, page, raw),
+            None => html,
+        }
     }
 
     /// Pode exportar agora: a permissao (`perms.export`) e o recurso ligado (`exportConfig.enabled`).
@@ -252,6 +280,7 @@ impl Runtime {
             user,
             perms,
             abilities,
+            relation_pages: Vec::new(),
             joins: Vec::new(),
             joined: Vec::new(),
             distinct: false,
@@ -641,7 +670,11 @@ impl Runtime {
                 }
             }
         }
-        fields.retain(|f| !self.cfg.is_hidden(f));
+        // O proprio registro: e o que o link de uma relacao abre (`colsRelacaoLink`).
+        if !fields.iter().any(|f| f == "id") && self.cfg.has_column("id") {
+            fields.push("id".into());
+        }
+        fields.retain(|f| !self.cfg.is_hidden(f) && !self.cfg.denied.contains(f));
         fields
     }
 
@@ -1215,6 +1248,7 @@ impl Runtime {
             for c in &visible {
                 let raw = row.get(&c.field).cloned().unwrap_or(Value::Null);
                 let display = shown.get(&c.field).and_then(|v| v[i].clone()).unwrap_or_else(|| raw.clone());
+                let raw_key = raw.clone();
                 // Uma senha nunca vai ao navegador: nem o hash no `value` (o `html` ja e ••••••).
                 let value = if c.kind == "password" || matches!(raw, Value::Array(_) | Value::Object(_)) { Value::Null } else { raw };
                 let value = match &value {
@@ -1224,7 +1258,7 @@ impl Runtime {
                     }
                     _ => value,
                 };
-                cells.insert(c.field.clone(), json!({ "value": value, "html": render::cell(c, &display, row) }));
+                cells.insert(c.field.clone(), json!({ "value": value, "html": self.listing_cell(c, &raw_key, &display, row) }));
             }
             data.push(json!({
                 "id": row.get("id").cloned().unwrap_or(Value::Null),

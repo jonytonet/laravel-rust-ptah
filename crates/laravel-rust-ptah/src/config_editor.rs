@@ -691,7 +691,7 @@ impl Editor {
             "colsRenderer": "", "colsRendererBadges": [], "colsRendererCurrency": "BRL", "colsRendererCents": false,
             "colsRendererDecimals": 2, "colsRendererMaxChars": 50, "colsRendererLinkTemplate": "", "colsRendererLinkLabel": "",
             "colsRendererLinkNewTab": false, "colsRendererBoolTrue": crate::lang::t("bool_yes"), "colsRendererBoolFalse": crate::lang::t("bool_no"), "colsRendererImageWidth": 40,
-            "colsMask": "", "colsMaskTransform": "", "colsRelacaoNested": "", "colsValidations": [],
+            "colsMask": "", "colsMaskTransform": "", "colsRelacaoNested": "", "colsRelacaoLink": "", "colsValidations": [],
             "colsSDTipo": "model", "colsSDInitWithData": true,
             "colsCellStyle": "", "colsCellClass": "", "colsCellIcon": "", "colsMinWidth": "",
         });

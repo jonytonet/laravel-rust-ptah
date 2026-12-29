@@ -270,6 +270,9 @@
                             "colsRelacaoExibe": {
                                 "description": "Read by the runtime — see docs/Configuration.md"
                             },
+                            "colsRelacaoLink": {
+                                "description": "Read by the runtime — see docs/Configuration.md"
+                            },
                             "colsRelacaoNested": {
                                 "description": "Read by the runtime — see docs/Configuration.md"
                             },
@@ -483,6 +486,7 @@
                                         "colsPlaceholder",
                                         "colsRelacao",
                                         "colsRelacaoExibe",
+                                        "colsRelacaoLink",
                                         "colsRelacaoNested",
                                         "colsRendererBoolFalse",
                                         "colsRendererBoolTrue",

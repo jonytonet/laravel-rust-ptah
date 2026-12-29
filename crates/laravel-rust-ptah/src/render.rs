@@ -14,6 +14,36 @@ use crate::config::{Col, ScreenConfig, ptah_bool, scalar_text};
 use crate::lang::{self, Lang, t};
 use crate::php;
 
+/// O caminho de uma pagina do app, com a barra; None para qualquer outro endereco.
+pub(crate) fn local_page(target: &str) -> Option<String> {
+    let path = target.trim().trim_matches('/');
+    let plain = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'));
+    path.split('/').all(plain).then(|| format!("/{path}"))
+}
+
+/// O texto de uma relacao como link para o registro dela; so o texto quando nao ha chave, nem
+/// texto, ou quando a celula ja tem um link.
+pub(crate) fn relation_link(html: String, page: &str, key: &Value) -> String {
+    let key = match key {
+        Value::String(_) | Value::Number(_) => scalar_text(key),
+        _ => String::new(),
+    };
+    let plain = !key.is_empty() && key != "0" && key.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'));
+    let mut inside = false;
+    let empty = !html.chars().any(|ch| {
+        match ch {
+            '<' => inside = true,
+            '>' => inside = false,
+            _ => return !inside && !ch.is_whitespace(),
+        }
+        false
+    });
+    if !plain || empty || html.to_ascii_lowercase().contains("<a ") {
+        return html;
+    }
+    format!(r#"<a href="{page}?f[id]={key}" class="ptah-rel-link" onclick="event.stopPropagation()">{html}</a>"#)
+}
+
 /// O `html` de uma celula. `value` ja e o valor mostrado (o da relacao, quando ha uma).
 pub fn cell(col: &Col, value: &Value, row: &Map<String, Value>) -> String {
     // Nunca o hash guardado, digam o que disserem as outras chaves (1.48.0).
@@ -1146,5 +1176,18 @@ mod tests {
         }
         assert!(crate::cell_method::unregistered(r"Fmt\nope(%v%)"));
         assert!(!crate::cell_method::unregistered(r"app\services\FMT\Upper()"));
+    }
+
+    #[test]
+    fn relacao_como_link() {
+        assert_eq!(local_page(" /admin/clients/ ").as_deref(), Some("/admin/clients"));
+        for bad in ["", " ", "javascript:alert(1)", "https://evil.test", "a//b", "x\" onclick=\"y"] {
+            assert_eq!(local_page(bad), None, "{bad}");
+        }
+        let link = |html: &str, key: Value| relation_link(html.to_owned(), "/clients", &key);
+        assert_eq!(link("Ana", json!(5)), r#"<a href="/clients?f[id]=5" class="ptah-rel-link" onclick="event.stopPropagation()">Ana</a>"#);
+        for (html, key) in [("Ana", json!(null)), ("Ana", json!(0)), ("Ana", json!("1 or 1=1")), ("<span> </span>", json!(5)), ("<a href=\"/x\">Ana</a>", json!(5))] {
+            assert_eq!(link(html, key), html);
+        }
     }
 }
