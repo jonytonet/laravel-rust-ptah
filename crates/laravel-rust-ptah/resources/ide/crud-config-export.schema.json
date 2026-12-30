@@ -871,6 +871,103 @@
                         }
                     }
                 },
+                "charts": {
+                    "type": "array",
+                    "description": "Charts over the listing: they count its records, and a click on a bar filters it",
+                    "items": {
+                        "type": "object",
+                        "required": [
+                            "key",
+                            "type",
+                            "label"
+                        ],
+                        "properties": {
+                            "key": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z0-9_-]{1,40}$"
+                            },
+                            "type": {
+                                "type": "string",
+                                "enum": [
+                                    "trend",
+                                    "breakdown"
+                                ]
+                            },
+                            "label": {
+                                "type": "string"
+                            },
+                            "aggregate": {
+                                "type": "string",
+                                "enum": [
+                                    "count",
+                                    "sum",
+                                    "avg"
+                                ],
+                                "default": "count"
+                            },
+                            "field": {
+                                "type": "string",
+                                "description": "The column of sum and avg"
+                            },
+                            "format": {
+                                "type": "string",
+                                "enum": [
+                                    "number",
+                                    "money",
+                                    "percent"
+                                ],
+                                "default": "number"
+                            },
+                            "color": {
+                                "type": "string",
+                                "enum": [
+                                    "primary",
+                                    "success",
+                                    "danger",
+                                    "warn"
+                                ],
+                                "default": "primary"
+                            },
+                            "date_field": {
+                                "type": "string",
+                                "description": "trend: the date of the bars",
+                                "default": "created_at"
+                            },
+                            "group": {
+                                "type": "string",
+                                "enum": [
+                                    "day",
+                                    "week",
+                                    "month"
+                                ],
+                                "default": "day",
+                                "description": "trend: one bar per day, week or month"
+                            },
+                            "days": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 366,
+                                "default": 30,
+                                "description": "trend: how far back it goes"
+                            },
+                            "group_by": {
+                                "type": "string",
+                                "description": "breakdown: a column, or relation.column of a belongsTo"
+                            },
+                            "limit": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 20,
+                                "default": 5,
+                                "description": "breakdown: how many bars before \"Others\""
+                            },
+                            "labels": {
+                                "type": "object",
+                                "description": "breakdown: value => name; without it, the options of the column"
+                            }
+                        }
+                    }
+                },
                 "permissions": {
                     "type": "object",
                     "properties": {

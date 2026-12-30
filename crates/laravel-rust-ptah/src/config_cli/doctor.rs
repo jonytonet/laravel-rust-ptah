@@ -16,7 +16,7 @@ use crate::catalog::Catalog;
 use crate::config::scalar_text;
 use crate::crud_store::{self, StoredConfig, php_empty};
 use crate::row::JsonRow;
-use crate::listing_tabs;
+use crate::{listing_charts, listing_tabs};
 
 /// O que a auditoria de uma config precisa saber do banco e do app (buscado antes, uma vez).
 #[derive(Default)]
@@ -174,6 +174,12 @@ pub(crate) fn audit_config(label: &str, config: &mut Value, fix: bool, facts: &F
         if let Some(problem) = listing_tabs::problem(tab) {
             let key = tab.get("key").and_then(Value::as_str).unwrap_or("?");
             out.push(err(format!("tab not shown [{label}] '{key}': {problem}")));
+        }
+    }
+    for chart in listing_tabs::items(config.get("charts")) {
+        if let Some(problem) = listing_charts::problem(chart) {
+            let key = chart.get("key").and_then(Value::as_str).unwrap_or("?");
+            out.push(err(format!("chart not shown [{label}] '{key}': {problem}")));
         }
     }
 

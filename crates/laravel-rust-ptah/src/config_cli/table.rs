@@ -4,7 +4,7 @@ use laravel::console::Console;
 use serde_json::{Map, Value};
 
 use crate::config::scalar_text;
-use crate::listing_tabs;
+use crate::{listing_charts, listing_tabs};
 
 fn yes(value: Option<&Value>, default: bool) -> bool {
     match value {
@@ -175,6 +175,13 @@ pub(crate) fn format(console: &mut Console, config: &Value, model: &str) {
     if !tabs.is_empty() {
         heading(console, &format!("=== TABS ({}) ===", tabs.len()));
         console.table(["Tab"], tabs);
+    }
+
+    // CHARTS
+    let charts: Vec<[String; 1]> = listing_charts::to_text(root.get("charts")).lines().map(|l| [l.to_owned()]).collect();
+    if !charts.is_empty() {
+        heading(console, &format!("=== CHARTS ({}) ===", charts.len()));
+        console.table(["Chart"], charts);
     }
 
     // PERMISSIONS

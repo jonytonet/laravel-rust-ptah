@@ -76,6 +76,7 @@ mod install;
 mod install_vue;
 mod lang;
 mod listing;
+mod listing_charts;
 mod listing_tabs;
 mod mask;
 mod menu;
@@ -587,6 +588,7 @@ impl ServiceProvider for PtahServiceProvider {
                 route.post("/ptah/api/crud/{screen}/columns/reset", listing::reset_columns);
                 route.post("/ptah/api/crud/{screen}/bulk", listing::bulk);
                 route.post("/ptah/api/crud/{screen}/compare", listing::compare);
+                route.get("/ptah/api/crud/{screen}/charts", listing::charts);
                 route.post("/ptah/api/crud/{screen}/export", export::start);
                 route.get("/ptah/api/crud/{screen}/lookup/{field}", listing::lookup);
                 route.post("/ptah/api/crud/{screen}/lookup/{field}", listing::lookup);

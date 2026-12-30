@@ -271,9 +271,18 @@ struct Source {
     table: String,
     query: db::Builder,
     catalog: Catalog,
+    /// A consulta de uma tela: cada barra traz o filtro que um clique manda.
+    listing: bool,
+    /// Somas a dividir por 100.
+    cents: bool,
 }
 
 impl Source {
+    /// A soma de uma linha.
+    fn sum(&self, row: &Map<String, Value>) -> f64 {
+        number(row, "ptah_s") / if self.cents { 100.0 } else { 1.0 }
+    }
+
     /// `column()`: um nome seguro, qualificado com a tabela quando simples.
     fn column(&self, column: &str) -> Out<String> {
         if !is_safe(column) {
@@ -323,7 +332,7 @@ async fn source(w: &Map<String, Value>, company: i64) -> Out<Source> {
     if company > 0 && is_plain(&company_field) && catalog.has_column(&table, &company_field).await? {
         query = query.filter(col(format!("{table}.{company_field}")).eq(company));
     }
-    let mut src = Source { table, query, catalog };
+    let mut src = Source { table, query, catalog, listing: false, cents: false };
     for cond in w.get("where").and_then(Value::as_array).cloned().unwrap_or_default() {
         let parts: Vec<Value> = match cond {
             Value::Array(items) => items,
@@ -481,10 +490,14 @@ fn trend_window(group: &str, days: i64, today: Date) -> Out<(Date, fn(Date) -> D
 }
 
 async fn trend(w: &Map<String, Value>, company: i64, today: Date) -> Out<Map<String, Value>> {
+    let src = source(w, company).await?;
+    trend_of(src, w, today).await
+}
+
+async fn trend_of(mut src: Source, w: &Map<String, Value>, today: Date) -> Out<Map<String, Value>> {
     let group = text_or(w, "group", "day");
     let days = int(w, "days", 30).clamp(2, 366);
     let (from, step, bucket, label) = trend_window(&group, days, today)?;
-    let mut src = source(w, company).await?;
     let date_col = src.column(&text_or(w, "date_field", "created_at"))?;
     let (aggregate, field) = aggregate_of(&src, w)?;
     let kind = src.kind(&date_col).await;
@@ -495,14 +508,14 @@ async fn trend(w: &Map<String, Value>, company: i64, today: Date) -> Out<Map<Str
     if let Some(f) = &field {
         select.push(col(f.as_str()).sum().alias("ptah_s"));
     }
-    let rows = src.query.filter(col(date_col.as_str()).ge(lo) & col(date_col.as_str()).le(hi)).select(select).group_by([day]).get::<JsonRow>().await?;
+    let rows = src.query.clone().unordered().filter(col(date_col.as_str()).ge(lo) & col(date_col.as_str()).le(hi)).select(select).group_by([day]).get::<JsonRow>().await?;
     let mut n: std::collections::HashMap<Date, i64> = std::collections::HashMap::new();
     let mut s: std::collections::HashMap<Date, f64> = std::collections::HashMap::new();
     for JsonRow(row) in rows {
         let Some(d) = row.get("ptah_day").filter(|v| !v.is_null()).map(scalar_text).and_then(|t| crate::php::parse_date(&t[..t.len().min(10)])) else { continue };
         let key = bucket(d);
         *n.entry(key).or_default() += number(&row, "ptah_n") as i64;
-        *s.entry(key).or_default() += number(&row, "ptah_s");
+        *s.entry(key).or_default() += src.sum(&row);
     }
     let fmt = text_or(w, "format", "number");
     let mut points = Vec::new();
@@ -512,7 +525,11 @@ async fn trend(w: &Map<String, Value>, company: i64, today: Date) -> Out<Map<Str
         let count = n.get(&d).copied().unwrap_or(0);
         let value = fold(&aggregate, count, s.get(&d).copied().unwrap_or(0.0));
         values.push(crate::php::float_of(&value));
-        points.push(json!({ "date": d.to_string(), "label": label(d), "count": count, "value": value.clone(), "display": format(&value, &fmt) }));
+        let mut point = json!({ "date": d.to_string(), "label": label(d), "count": count, "value": value.clone(), "display": format(&value, &fmt) });
+        if src.listing {
+            point["filter"] = json!(format!("={d}"));
+        }
+        points.push(point);
         let next = step(d);
         if next <= d {
             break;
@@ -567,8 +584,12 @@ async fn group_column(src: &mut Source, group_by: &str) -> Out<String> {
 async fn breakdown(w: &Map<String, Value>, company: i64, today: Date) -> Out<Map<String, Value>> {
     let mut src = source(w, company).await?;
     apply_period(&mut src, w, today).await?;
-    let (aggregate, field) = aggregate_of(&src, w)?;
     let group_col = group_column(&mut src, &text(w, "group_by")).await?;
+    breakdown_of(src, w, group_col).await
+}
+
+async fn breakdown_of(src: Source, w: &Map<String, Value>, group_col: String) -> Out<Map<String, Value>> {
+    let (aggregate, field) = aggregate_of(&src, w)?;
     let limit = int(w, "limit", 5).clamp(1, 20) as u64;
     let fmt = text_or(w, "format", "number");
     let g = col(group_col.as_str());
@@ -576,41 +597,55 @@ async fn breakdown(w: &Map<String, Value>, company: i64, today: Date) -> Out<Map
     if let Some(f) = &field {
         select.push(col(f.as_str()).sum().alias("ptah_s"));
     }
-    let ordered = match (aggregate.as_str(), &field) {
-        ("sum", Some(f)) => src.query.clone().select(select).group_by([g]).order_by(col(f.as_str()).sum().desc()),
-        ("avg", Some(f)) => src.query.clone().select(select).group_by([g]).order_by(col(f.as_str()).avg().desc()),
-        _ => src.query.clone().select(select).group_by([g]).order_by(col("*").count().desc()),
+    let order = match (aggregate.as_str(), &field) {
+        ("sum", Some(f)) => col(f.as_str()).sum(),
+        ("avg", Some(f)) => col(f.as_str()).avg(),
+        _ => col("*").count(),
     };
-    let rows = ordered.limit(limit).get::<JsonRow>().await?;
+    let grouped = src.query.clone().unordered().select(select).group_by([g.clone()]);
+    // O grupo desempata: duas barras iguais nao trocam de lugar a cada visita.
+    let rows = grouped.order_by(order.desc()).order_by(g.asc()).limit(limit).get::<JsonRow>().await?;
     let mut totals_select = vec![col("*").count().alias("ptah_n")];
     if let Some(f) = &field {
         totals_select.push(col(f.as_str()).sum().alias("ptah_s"));
     }
-    let totals = src.query.clone().select(totals_select).first::<JsonRow>().await?.map(|JsonRow(r)| r).unwrap_or_default();
-    let (total_n, total_s) = (number(&totals, "ptah_n") as i64, number(&totals, "ptah_s"));
+    let totals = src.query.clone().unordered().select(totals_select).first::<JsonRow>().await?.map(|JsonRow(r)| r).unwrap_or_default();
+    let (total_n, total_s) = (number(&totals, "ptah_n") as i64, src.sum(&totals));
     let labels = w.get("labels").and_then(Value::as_object).cloned().unwrap_or_default();
     let mut items = Vec::new();
     let mut values: Vec<f64> = Vec::new();
     let (mut top_n, mut top_s) = (0_i64, 0.0_f64);
     for JsonRow(row) in rows {
-        let raw = row.get("ptah_g").cloned().unwrap_or(Value::Null);
-        let (count, sum) = (number(&row, "ptah_n") as i64, number(&row, "ptah_s"));
+        let raw = match row.get("ptah_g") {
+            // Como texto seria vazio: um grupo sem nome.
+            Some(Value::Bool(false)) => json!(0),
+            other => other.cloned().unwrap_or(Value::Null),
+        };
+        let (count, sum) = (number(&row, "ptah_n") as i64, src.sum(&row));
         let value = fold(&aggregate, count, sum);
+        let (key, reads) = crate::listing_charts::moment(&crate::render::php_string(&raw));
         let label = if raw.is_null() || raw.as_str() == Some("") {
             t("dashboard_no_value").to_owned()
         } else {
-            let key = crate::render::php_string(&raw);
-            labels.get(&key).filter(|v| !v.is_null()).map_or(key, scalar_text)
+            labels.get(&key).filter(|v| !v.is_null()).map_or(reads, scalar_text)
         };
         values.push(crate::php::float_of(&value));
-        items.push(json!({ "label": label, "display": format(&value, &fmt), "value": value }));
+        let mut item = json!({ "label": label, "display": format(&value, &fmt), "value": value });
+        if src.listing {
+            item["filter"] = json!(if raw.is_null() { "null".to_owned() } else { format!("={key}") });
+        }
+        items.push(item);
         top_n += count;
         top_s += sum;
     }
     if total_n > top_n {
         let value = fold(&aggregate, total_n - top_n, total_s - top_s);
         values.push(crate::php::float_of(&value));
-        items.push(json!({ "label": t("dashboard_others"), "display": format(&value, &fmt), "value": value, "others": true }));
+        let mut item = json!({ "label": t("dashboard_others"), "display": format(&value, &fmt), "value": value, "others": true });
+        if src.listing {
+            item["filter"] = Value::Null;
+        }
+        items.push(item);
     }
     let total = fold(&aggregate, total_n, total_s);
     let max = values.iter().copied().fold(1.0_f64, f64::max);
@@ -620,6 +655,43 @@ async fn breakdown(w: &Map<String, Value>, company: i64, today: Date) -> Out<Map
     out.insert("total".into(), total);
     out.insert("max".into(), int_or_float(max));
     Ok(out)
+}
+
+/// Um grafico sobre a listagem (`DashboardService::chart`): `query` e a dela, sem a barra do
+/// proprio grafico. Uma falha vira o erro do grafico, sem derrubar os outros.
+pub(crate) async fn chart(chart: &crate::listing_charts::ListingChart, table: &str, query: db::Builder, catalog: Catalog) -> Map<String, Value> {
+    let w = &chart.widget;
+    let mut src = Source { table: table.to_owned(), query, catalog, listing: true, cents: chart.cents };
+    let drawn = if chart.is_trend() {
+        trend_of(src, w, laravel::time::today()).await
+    } else {
+        let group = match &chart.relation {
+            Some(hop) => {
+                src.query = src.query.left_join(format!("{} as ptah_bd", hop.table).as_str(), col(format!("ptah_bd.{}", hop.key)).eq(col(format!("{table}.{}", hop.parent_key))));
+                format!("ptah_bd.{}", chart.column)
+            }
+            None => chart.column.clone(),
+        };
+        breakdown_of(src, w, group).await
+    };
+    let mut out = Map::new();
+    out.insert("error".into(), Value::Null);
+    match drawn {
+        Ok(values) => out.extend(values),
+        Err(fail) => {
+            let message = match fail {
+                Fail::Def(m) => m,
+                Fail::Db(e) => e.to_string(),
+            };
+            tracing::warn!(chart = %chart.key, error = %message, "[ptah] chart of a listing failed");
+            out.insert("error".into(), json!(widget_error(&message, laravel::config().app.debug)));
+        }
+    }
+    out.insert("key".into(), json!(chart.key));
+    out.insert("type".into(), json!(text(w, "type")));
+    out.insert("label".into(), json!(text(w, "label")));
+    out.insert("color".into(), json!(text_or(w, "color", "primary")));
+    out
 }
 
 /// Uma celula do `latest`: o valor do banco como texto. Uma data sai como o resto do pacote a

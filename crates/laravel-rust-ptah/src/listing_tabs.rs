@@ -150,6 +150,22 @@ impl ListingTab {
     }
 }
 
+/// Corta `chave:opcao=valor:opcao=valor` onde uma opcao comeca: um valor pode ter um `:` seu.
+pub(crate) fn split_options(line: &str, options: &[&str]) -> Vec<String> {
+    let mut parts: Vec<String> = Vec::new();
+    for piece in line.trim().split(':') {
+        let option = piece.split_once('=').is_some_and(|(name, _)| options.contains(&name));
+        match parts.last_mut() {
+            Some(last) if !option => {
+                last.push(':');
+                last.push_str(piece);
+            }
+            _ => parts.push(piece.to_owned()),
+        }
+    }
+    parts
+}
+
 fn resolve(value: &str, user: &str, today: Date) -> String {
     if value == "{user}" {
         return user.to_owned();
@@ -167,17 +183,7 @@ fn resolve(value: &str, user: &str, today: Date) -> String {
 /// O que nao se le fica como um filtro sem campo, para `problem` recusar: nunca uma aba com uma
 /// condicao a menos.
 pub(crate) fn parse(line: &str) -> Value {
-    let mut parts: Vec<String> = Vec::new();
-    for piece in line.trim().split(':') {
-        let option = piece.split_once('=').is_some_and(|(name, _)| OPTIONS.contains(&name));
-        match parts.last_mut() {
-            Some(last) if !option => {
-                last.push(':');
-                last.push_str(piece);
-            }
-            _ => parts.push(piece.to_owned()),
-        }
-    }
+    let mut parts = split_options(line, &OPTIONS);
     let key = parts.remove(0).trim().to_owned();
     let mut filters = Vec::new();
     let mut tab = Map::new();

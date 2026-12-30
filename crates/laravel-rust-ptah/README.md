@@ -269,6 +269,15 @@ The listing engine reads the same `crud_configs` keys as PHP and answers the sam
 - **Tabs with a count.** `"tabs": [{"key": "late", "label": "Late", "color": "danger", "filters": [{"field":
   "due", "operator": "<", "value": "{today}"}]}]` puts tabs over the listing: "All 40, Late 3". From the
   command line: `--tab="late:label=Late:color=danger:where=due < {today};status IN open,partial"`.
+- **Charts over the listing.** `"charts": [{"key": "month", "type": "trend", "label": "Revenue", "aggregate": "sum", "field":
+  "total", "format": "money", "date_field": "issued_at", "group": "month", "days": 365}, {"key": "status", "type":
+  "breakdown", "label": "By status", "group_by": "status"}]` draws bars that count what the listing shows, with its
+  search, filters, tab, and permissions. A click on a bar filters the listing and the other charts, and another click takes
+  the filter off. They load after the records, and each person may hide them. `group_by` also takes a column of a
+  `belongsTo` relation (`customer.name`), `limit` says how many bars come before "Others" (5, up to 20), and `labels` names
+  the values. From the command line:
+  `--chart="status:type=breakdown:label=By status:group_by=status:labels=open=Open;paid=Paid"`. A chart over a column the
+  person may not read does not show, and `ptah:config:doctor` says what is wrong with one.
 - **Several related records.** `"colsTipo": "manytomany"` links a record to many others, such as the tags of a
   product: `"colsPivotTable": "product_tag", "colsPivotForeign": "product_id", "colsPivotRelated": "tag_id"`, with
   `colsSDModel` and `colsSDLabel` for the related record.
@@ -1011,7 +1020,8 @@ The Laravel for Rust 0.1.4 skeleton is React only (there is no Vue starter). `la
 | `PTAH_AI_STREAM` | `true` | SSE streaming |
 | `PTAH_AI_MAX_MESSAGE_CHARS` / `_MAX_STEPS` | `8000` / `5` | Message size / tool steps per turn |
 | `PTAH_AI_DAILY_TOKEN_LIMIT` | `0` | Daily token budget (0 = none) |
-| `PTAH_AI_ALLOW_GUESTS` / `_EXPOSE_SYSTEM_DETAILS` / `_NORMALIZE_TOOL_SCHEMA` | `false` / `false` / `true` | As in PHP |
+| `PTAH_AI_EXPOSE_SYSTEM_DETAILS` / `_NORMALIZE_TOOL_SCHEMA` | `false` / `true` | What `getSystemInfo` tells / tool schemas every provider accepts |
+| `PTAH_AI_ALLOW_GUESTS` | `false` | No effect yet: the chat needs a signed-in person |
 | `PTAH_AI_ATTACHMENTS` | `true` | Chat attachments |
 | `PTAH_AI_ATTACH_MAX_KB` / `_MAX_FILES` / `_MAX_CHARS` | `8192` / `4` / `60000` | Attachment limits |
 | `PTAH_AI_ATTACH_EXTENSIONS` | `png,jpg,jpeg,gif,webp,pdf,txt,md,csv,json,docx` | Extensions, narrowed by provider |

@@ -15,7 +15,7 @@ use serde_json::{Map, Value, json};
 use crate::catalog::Catalog;
 use crate::config::scalar_text;
 use crate::request_memo;
-use crate::listing_tabs;
+use crate::{listing_charts, listing_tabs};
 
 // ── As listas do CrudConfigEnums ─────────────────────────────────────────────
 
@@ -130,14 +130,15 @@ impl ConfigError {
         e
     }
 
-    /// `invalidTab`.
-    pub fn invalid_tab(index: usize, key: &str, problem: &str) -> Self {
+    /// `invalidTab` e `invalidChart`: `what` e `Tab` ou `Chart`.
+    pub fn invalid_keyed(what: &str, index: usize, key: &str, problem: &str) -> Self {
         let named = if key.is_empty() { String::new() } else { format!(" \"{key}\"") };
-        let mut e = Self::new(format!("Tab {}{named}: {problem}", index + 1));
-        e.field = Some("tabs".into());
+        let section = format!("{}s", what.to_lowercase());
+        let mut e = Self::new(format!("{what} {}{named}: {problem}", index + 1));
+        e.field = Some(section.clone());
         e.actual = Some(key.to_owned());
-        e.section = Some("tabs".into());
-        e.path(format!("$.tabs[{index}]"))
+        e.section = Some(section.clone());
+        e.path(format!("$.{section}[{index}]"))
     }
 
     /// `duplicateConfiguration`.
@@ -395,6 +396,20 @@ pub async fn validate(config: &Value, model: &str) -> laravel::Result<Result<(),
     Ok(validate_with(config, model, &|t| existing.iter().any(|e| e == t)))
 }
 
+/// Cada aba, ou grafico, sem problema e com uma chave so dela.
+fn validate_keyed(items: Option<&Value>, what: &str, problem_of: fn(&Value) -> Option<String>) -> Result<(), ConfigError> {
+    let mut keys: Vec<&str> = Vec::new();
+    for (index, item) in listing_tabs::items(items).into_iter().enumerate() {
+        let key = item.get("key").and_then(Value::as_str).unwrap_or_default();
+        let twice = || keys.contains(&key).then(|| format!("another {} has the same key", what.to_lowercase()));
+        if let Some(problem) = problem_of(item).or_else(twice) {
+            return Err(ConfigError::invalid_keyed(what, index, key, &problem));
+        }
+        keys.push(key);
+    }
+    Ok(())
+}
+
 /// A validacao sem banco: `has_table` responde se a tabela de um JOIN existe.
 pub fn validate_with(config: &Value, model: &str, has_table: &dyn Fn(&str) -> bool) -> Result<(), ConfigError> {
     if is_array(config.get("cols")) {
@@ -466,14 +481,8 @@ pub fn validate_with(config: &Value, model: &str, has_table: &dyn Fn(&str) -> bo
             }
         }
     }
-    let mut keys: Vec<&str> = Vec::new();
-    for (index, tab) in listing_tabs::items(config.get("tabs")).into_iter().enumerate() {
-        let key = tab.get("key").and_then(Value::as_str).unwrap_or_default();
-        if let Some(problem) = listing_tabs::problem(tab).or_else(|| keys.contains(&key).then(|| "another tab has the same key".into())) {
-            return Err(ConfigError::invalid_tab(index, key, &problem));
-        }
-        keys.push(key);
-    }
+    validate_keyed(config.get("tabs"), "Tab", listing_tabs::problem)?;
+    validate_keyed(config.get("charts"), "Chart", listing_charts::problem)?;
     if let Some(Value::Object(general)) = config.get("general") {
         validate_general(general)?;
     }

@@ -6,9 +6,9 @@ use serde_json::{Map, Value, json};
 use super::parsers::{self, ParsedColumn};
 use super::{resolve_table, table, wizard};
 use crate::crud_store;
-use crate::listing_tabs;
+use crate::{listing_charts, listing_tabs};
 
-pub(crate) const SECTIONS: [&str; 8] = ["columns", "actions", "filters", "styles", "joins", "tabs", "general", "permissions"];
+pub(crate) const SECTIONS: [&str; 9] = ["columns", "actions", "filters", "styles", "joins", "tabs", "charts", "general", "permissions"];
 
 /// `getSectionsToProcess`: `--only`/`--skip` (virgula ou repetido); uma secao desconhecida recusa.
 pub(crate) fn sections(only: &[String], skip: &[String]) -> Result<Vec<&'static str>, String> {
@@ -48,6 +48,15 @@ impl Editing {
 
     fn root(&mut self) -> &mut Map<String, Value> {
         self.config.as_object_mut().expect("objeto")
+    }
+
+    /// A mesma `key` de novo troca a aba, ou o grafico.
+    fn put_keyed(&mut self, section: &str, item: Value) {
+        let list = self.list(section);
+        match list.iter_mut().find(|old| old.get("key") == item.get("key")) {
+            Some(found) => *found = item,
+            None => list.push(item),
+        }
     }
 
     fn list(&mut self, key: &str) -> &mut Vec<Value> {
@@ -189,6 +198,10 @@ fn print_summary(console: &mut Console, editing: &Editing) {
     if tabs > 0 {
         console.line(format!("- Tabs: {tabs}"));
     }
+    let charts = listing_tabs::items(editing.config.get("charts")).len();
+    if charts > 0 {
+        console.line(format!("- Charts: {charts}"));
+    }
     console.new_line();
 }
 
@@ -210,6 +223,7 @@ pub(crate) fn declarative(
     styles: &[String],
     joins: &[String],
     tabs: &[String],
+    charts: &[String],
     sets: &[String],
     permissions: &[String],
 ) -> Result<(), String> {
@@ -263,12 +277,17 @@ pub(crate) fn declarative(
             if let Some(problem) = listing_tabs::problem(&tab) {
                 return Err(format!("--tab \"{definition}\": {problem}."));
             }
-            // A mesma chave de novo troca a aba.
-            let list = editing.list("tabs");
-            match list.iter_mut().find(|t| t.get("key") == tab.get("key")) {
-                Some(found) => *found = tab,
-                None => list.push(tab),
+            editing.put_keyed("tabs", tab);
+        }
+    }
+    if sections.contains(&"charts") && !charts.is_empty() {
+        console.info("Processing charts...");
+        for definition in charts {
+            let chart = listing_charts::parse(definition);
+            if let Some(problem) = listing_charts::problem(&chart) {
+                return Err(format!("--chart \"{definition}\": {problem}."));
             }
+            editing.put_keyed("charts", chart);
         }
     }
     if sections.contains(&"general") && !sets.is_empty() {
@@ -325,6 +344,9 @@ pub async fn config(
     /// Adds or replaces a tab over the listing: key:label=Label:color=danger:where=field = value;other IN a,b.
     #[arg(long)]
     tab: Vec<String>,
+    /// Adds or replaces a chart over the listing: key:type=breakdown:label=Label:group_by=field, or key:type=trend:aggregate=sum:field=total:group=month:days=365.
+    #[arg(long)]
+    chart: Vec<String>,
     /// Changes a general key: key=value.
     #[arg(long)]
     set: Vec<String>,
@@ -355,7 +377,7 @@ pub async fn config(
     /// Shows what would change, without saving.
     #[arg(long)]
     dry_run: bool,
-    /// Only these sections (comma or repeated): columns,actions,filters,styles,joins,tabs,general,permissions.
+    /// Only these sections (comma or repeated): columns,actions,filters,styles,joins,tabs,charts,general,permissions.
     #[arg(long)]
     only: Vec<String>,
     /// Skips these sections.
@@ -406,10 +428,10 @@ pub async fn config(
     }
 
     let mut editing = Editing::new(load(&table, &route).await?);
-    let has_options = !(column.is_empty() && action.is_empty() && filter.is_empty() && style.is_empty() && join.is_empty() && tab.is_empty() && set.is_empty() && permission.is_empty());
+    let has_options = !(column.is_empty() && action.is_empty() && filter.is_empty() && style.is_empty() && join.is_empty() && tab.is_empty() && chart.is_empty() && set.is_empty() && permission.is_empty());
     if non_interactive || has_options {
         console.info(format!("Processing declarative configuration for {table}..."));
-        if let Err(e) = declarative(console, &mut editing, &sections, &column, &action, &filter, &style, &join, &tab, &set, &permission) {
+        if let Err(e) = declarative(console, &mut editing, &sections, &column, &action, &filter, &style, &join, &tab, &chart, &set, &permission) {
             console.error(e);
             return Ok(1);
         }
@@ -485,7 +507,7 @@ mod tests {
     #[test]
     fn secoes() {
         assert_eq!(sections(&["columns,actions".into()], &[]).unwrap(), vec!["columns", "actions"]);
-        assert_eq!(sections(&[], &["general".into(), "permissions".into()]).unwrap().len(), 6);
+        assert_eq!(sections(&[], &["general".into(), "permissions".into()]).unwrap().len(), 7);
         assert!(sections(&["bogus".into()], &[]).unwrap_err().starts_with("Unknown section(s): bogus."));
     }
 

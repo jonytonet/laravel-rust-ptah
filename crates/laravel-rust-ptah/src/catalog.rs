@@ -29,7 +29,7 @@ pub fn is_plain(identifier: &str) -> bool {
     is_safe(identifier) && !identifier.contains('.')
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct Catalog {
     tables: HashMap<String, Option<Vec<(String, String)>>>,
 }

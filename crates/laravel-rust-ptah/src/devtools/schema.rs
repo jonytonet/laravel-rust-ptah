@@ -10,7 +10,7 @@ use serde_json::{Map, Value, json};
 
 use crate::config_cli::parsers;
 use crate::crud_store;
-use crate::listing_tabs;
+use crate::{listing_charts, listing_tabs};
 
 /// As listas do `CrudConfigEnums` que o validador do Rust nao guarda como constante publica.
 const FILTER_TYPES: [&str; 4] = ["text", "number", "date", "select"];
@@ -40,6 +40,7 @@ pub fn crud_config_schema() -> Value {
             ("compare", json!({ "type": "object", "description": "Compare the selected records side by side (without it: PTAH_CRUD_COMPARE)", "properties": { "enabled": { "type": "boolean", "default": false } } })),
             ("conflictCheck", json!({ "type": "object", "description": "Check whether another person changed the record while its form was open (without it: PTAH_CRUD_CONFLICT_CHECK)", "properties": { "enabled": { "type": "boolean", "default": true } } })),
             ("tabs", tabs()),
+            ("charts", charts()),
             ("permissions", permissions()),
             ("uiPreferences", ui_preferences()),
             ("exportConfig", export_config()),
@@ -97,6 +98,32 @@ fn tabs() -> Value {
                         },
                     },
                 },
+            },
+        },
+    })
+}
+
+fn charts() -> Value {
+    json!({
+        "type": "array",
+        "description": "Charts over the listing: they count its records, and a click on a bar filters it",
+        "items": {
+            "type": "object",
+            "required": ["key", "type", "label"],
+            "properties": {
+                "key": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,40}$"},
+                "type": {"type": "string", "enum": listing_charts::TYPES},
+                "label": {"type": "string"},
+                "aggregate": {"type": "string", "enum": listing_charts::AGGREGATES, "default": "count"},
+                "field": {"type": "string", "description": "The column of sum and avg"},
+                "format": {"type": "string", "enum": listing_charts::FORMATS, "default": "number"},
+                "color": {"type": "string", "enum": listing_charts::COLORS, "default": "primary"},
+                "date_field": {"type": "string", "description": "trend: the date of the bars", "default": "created_at"},
+                "group": {"type": "string", "enum": listing_charts::GROUPS, "default": "day", "description": "trend: one bar per day, week or month"},
+                "days": {"type": "integer", "minimum": 1, "maximum": 366, "default": 30, "description": "trend: how far back it goes"},
+                "group_by": {"type": "string", "description": "breakdown: a column, or relation.column of a belongsTo"},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 20, "default": 5, "description": "breakdown: how many bars before \"Others\""},
+                "labels": {"type": "object", "description": "breakdown: value => name; without it, the options of the column"},
             },
         },
     })

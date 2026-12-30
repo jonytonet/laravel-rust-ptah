@@ -20,6 +20,7 @@ use crate::config::{self, Col, ScreenConfig, scalar_text};
 use crate::filters::{self, Ctx, Filter, Kind, Target};
 use crate::gate::{self, Action};
 use crate::lang::{self, t, tr};
+use crate::listing_charts::{self, ListingChart};
 use crate::listing_tabs::{self, ListingTab, TabFilter};
 use crate::row::JsonRow;
 use crate::screens::{self, Screen};
@@ -118,6 +119,10 @@ pub struct Runtime {
     /// A chave da aba ativa; vazia: todas as linhas.
     tab: String,
     tabs: Vec<ListingTab>,
+    charts: Vec<ListingChart>,
+    /// As barras ligadas, pela chave do grafico: `=valor`, ou `null`.
+    chart_filters: Map<String, Value>,
+    without_chart: Option<String>,
 
     // ── As preferencias ──
     columns: Map<String, Value>,
@@ -126,6 +131,7 @@ pub struct Runtime {
     view_mode: String,
     view_density: String,
     actions_collapsed: bool,
+    charts_hidden: bool,
     saved_filters: Map<String, Value>,
     search_history: Vec<String>,
     pub sd_filter_labels: Map<String, Value>,
@@ -309,12 +315,16 @@ impl Runtime {
             url_filters: Map::new(),
             tab: String::new(),
             tabs: Vec::new(),
+            charts: Vec::new(),
+            chart_filters: Map::new(),
+            without_chart: None,
             columns: Map::new(),
             column_order: Vec::new(),
             column_widths: Map::new(),
             view_mode: "auto".into(),
             view_density: "global".into(),
             actions_collapsed: false,
+            charts_hidden: false,
             saved_filters: Map::new(),
             search_history: Vec::new(),
             sd_filter_labels: Map::new(),
@@ -327,6 +337,7 @@ impl Runtime {
         runtime.init_columns();
         runtime.validate_joins().await?;
         runtime.read_tabs().await?;
+        runtime.read_charts().await?;
         if !restore {
             runtime.forget_listing_state();
         }
@@ -374,6 +385,7 @@ impl Runtime {
         self.per_page = table.get("perPage").map_or(25, |v| php::float_of(v) as i64);
         self.page = table.get("currentPage").map_or(1, |v| php::float_of(v).max(1.0) as u64);
         self.actions_collapsed = blob.get("ui").and_then(|u| u.get("actionsCollapsed")).is_some_and(render::php_truthy);
+        self.charts_hidden = blob.get("ui").and_then(|u| u.get("chartsHidden")).is_some_and(render::php_truthy);
         self.column_order = strings(blob.get("columnOrder"));
         self.column_widths = object(blob.get("columnWidths"));
         self.columns = object(blob.get("columns"));
@@ -434,6 +446,10 @@ impl Runtime {
 
     /// O registro no formato 2.3.0 do PHP.
     fn blob(&self) -> Value {
+        let mut ui = json!({ "actionsCollapsed": self.actions_collapsed });
+        if self.charts_hidden {
+            ui["chartsHidden"] = json!(true);
+        }
         json!({
             "_version": prefs::VERSION,
             "_lastModified": laravel::now().strftime("%Y-%m-%dT%H:%M:%S%:z").to_string(),
@@ -464,7 +480,7 @@ impl Runtime {
             "viewDensity": self.view_density,
             "searchHistory": self.search_history.iter().take(20).collect::<Vec<_>>(),
             "advancedSearch": { "active": self.advanced_active, "fields": self.advanced },
-            "ui": { "actionsCollapsed": self.actions_collapsed },
+            "ui": ui,
             "export": null,
         })
     }
@@ -532,6 +548,14 @@ impl Runtime {
         if let Some(Value::String(key)) = input.get("tab").filter(|v| v.as_str() != Some(self.tab.as_str())) {
             // Uma aba desconhecida e "todas".
             self.tab = if self.tabs.iter().any(|t| t.key == *key) { key.clone() } else { String::new() };
+            self.page = 1;
+        }
+        if let Some(chosen) = input.get("charts") {
+            self.chart_filters = self
+                .charts
+                .iter()
+                .filter_map(|c| chosen.get(&c.key).filter(|v| v.as_str().is_some_and(|v| c.accepts(v))).map(|v| (c.key.clone(), v.clone())))
+                .collect();
             self.page = 1;
         }
         // A lixeira so onde a tela a oferece (toggleTrashed recusa).
@@ -619,6 +643,9 @@ impl Runtime {
         if !self.tabs.is_empty() {
             state["tab"] = json!(self.tab);
         }
+        if !self.charts.is_empty() {
+            state["charts"] = json!(self.chart_filters);
+        }
         state
     }
 
@@ -685,6 +712,110 @@ impl Runtime {
             counts.insert(key, number(&format!("t{i}")));
         }
         Ok(Some(Value::Object(counts)))
+    }
+
+    // ── Os graficos ─────────────────────────────────────────────────────────
+
+    /// Os graficos que esta pessoa pode ver: fica de fora um sobre uma coluna que ela nao le, ou
+    /// que o banco nao tem.
+    async fn read_charts(&mut self) -> laravel::Result<()> {
+        let config: Vec<Value> = listing_tabs::items(self.cfg.key("charts")).into_iter().cloned().collect();
+        for item in config {
+            let named = |key: &str| item.get(key).and_then(Value::as_str).unwrap_or_default().to_owned();
+            if listing_charts::problem(&item).is_some() || self.charts.iter().any(|c| c.key == named("key")) {
+                continue;
+            }
+            let mut widget: Map<String, Value> = Map::new();
+            widget.insert("label".into(), json!(named("label").trim()));
+            for key in ["type", "aggregate", "format", "color", "group", "days", "limit"] {
+                if let Some(value) = item.get(key).filter(|v| !v.is_null()) {
+                    widget.insert(key.into(), value.clone());
+                }
+            }
+            let mut cents = false;
+            if !matches!(named("aggregate").as_str(), "" | "count") {
+                let Some((field, _)) = self.chart_column(&named("field")).await? else { continue };
+                widget.insert("field".into(), json!(field));
+                cents = self.cfg.find(&named("field")).is_some_and(Col::cents);
+            }
+            let (found, relation) = if named("type") == "trend" {
+                let field = Some(named("date_field")).filter(|f| !f.is_empty()).unwrap_or_else(|| "created_at".into());
+                (self.chart_column(&field).await?, None)
+            } else if named("group_by").contains('.') {
+                match self.chart_relation(&named("group_by")).await? {
+                    Some((hop, column, kind)) => (Some((column, kind)), Some(hop)),
+                    None => (None, None),
+                }
+            } else {
+                (self.chart_column(&named("group_by")).await?, None)
+            };
+            let Some((column, kind)) = found else { continue };
+            if named("type") == "trend" {
+                widget.insert("date_field".into(), json!(column));
+            } else {
+                widget.insert("labels".into(), Value::Object(self.chart_labels(&item, relation.is_none() && kind == "boolean")));
+            }
+            self.charts.push(ListingChart { key: named("key"), widget, column, kind, relation, cents });
+        }
+        Ok(())
+    }
+
+    async fn chart_column(&mut self, field: &str) -> laravel::Result<Option<(String, String)>> {
+        if self.cfg.is_hidden(field) || self.cfg.denied.iter().any(|d| d == field) {
+            return Ok(None);
+        }
+        let source = self.cfg.find(field).and_then(Col::source).unwrap_or_else(|| field.to_owned());
+        Ctx { table: &self.cfg.table, catalog: &mut self.catalog, relations: None, joined: &self.joined }.column(&source).await
+    }
+
+    /// `relacao.coluna`: um belongsTo da tabela, com nenhuma das colunas negada a pessoa.
+    async fn chart_relation(&mut self, path: &str) -> laravel::Result<Option<(relations::Hop, String, String)>> {
+        let (name, column) = path.split_once('.').unwrap_or_default();
+        let hops = relations::resolve(&mut self.catalog, &self.cfg.table, name, self.cfg.raw.get("relations")).await?;
+        let Some(hop) = hops.and_then(|h| h.into_iter().next()).filter(|h| h.belongs_to) else { return Ok(None) };
+        let hidden = self.cfg.is_hidden(&hop.parent_key) || config::HIDDEN.contains(&column) || screens::hidden_columns(&hop.table).iter().any(|c| c == column);
+        let denied = self.cfg.denied.iter().any(|d| d == path || *d == hop.parent_key || self.cfg.find(d).is_some_and(|c| c.text("colsRelacao") == name));
+        if hidden || denied {
+            return Ok(None);
+        }
+        Ok(self.catalog.column_type(&hop.table, column).await?.map(|kind| (hop, column.to_owned(), kind)))
+    }
+
+    /// Como os valores se chamam: os `labels` do grafico, depois as opcoes da coluna, e sim e nao
+    /// numa de verdadeiro ou falso.
+    fn chart_labels(&self, chart: &Value, boolean: bool) -> Map<String, Value> {
+        let mut names = listing_charts::labels(chart);
+        let col = chart.get("group_by").and_then(Value::as_str).and_then(|field| self.cfg.find(field));
+        for (label, value) in col.and_then(|c| c.options.as_ref()).into_iter().flatten() {
+            names.entry(value.clone()).or_insert_with(|| json!(label));
+        }
+        if boolean || col.is_some_and(|c| c.kind == "boolean") {
+            names.entry("1").or_insert_with(|| json!(crate::lang::t("bool_yes")));
+            names.entry("0").or_insert_with(|| json!(crate::lang::t("bool_no")));
+        }
+        names
+    }
+
+    pub fn has_charts(&self) -> bool {
+        !self.charts.is_empty()
+    }
+
+    pub async fn charts(&mut self) -> laravel::Result<Vec<Value>> {
+        let mut out = Vec::new();
+        for chart in self.charts.clone() {
+            self.without_chart = Some(chart.key.clone());
+            let query = self.base_query().await;
+            self.without_chart = None;
+            let mut query = query?;
+            if self.distinct && !self.joins.is_empty() {
+                query = listing_charts::one_row_each(&self.cfg.table, query);
+            }
+            let mut drawn = crate::dashboard::chart(&chart, &self.cfg.table, query, self.catalog.clone()).await;
+            let selected = self.chart_filters.get(&chart.key).and_then(Value::as_str);
+            drawn.insert("selected".into(), selected.map_or(Value::Null, |v| json!({ "value": v, "label": chart.value_label(v) })));
+            out.push(Value::Object(drawn));
+        }
+        Ok(out)
     }
 
     pub fn safe_per_page(&self) -> u64 {
@@ -853,6 +984,12 @@ impl Runtime {
 
         for condition in self.conditions().await? {
             query = query.filter(condition);
+        }
+        // As barras ligadas dos graficos.
+        for chart in self.charts.iter().filter(|c| self.without_chart.as_ref() != Some(&c.key)) {
+            if let Some(value) = self.chart_filters.get(&chart.key).and_then(Value::as_str) {
+                query = query.filter(chart.condition(&table, value));
+            }
         }
         Ok(query)
     }
@@ -1638,7 +1775,7 @@ impl Runtime {
             .collect();
         let order: Vec<&String> = self.column_order.iter().filter(|f| known.contains(f)).collect();
         let widths: Map<String, Value> = self.column_widths.iter().filter(|(f, _)| known.contains(f)).map(|(f, v)| (f.clone(), v.clone())).collect();
-        json!({
+        let mut out = json!({
             "columns": columns,
             "column_order": order,
             "column_widths": widths,
@@ -1647,7 +1784,11 @@ impl Runtime {
             "actions_collapsed": self.actions_collapsed,
             "saved_filters": self.saved_filters,
             "search_history": self.search_history,
-        })
+        });
+        if !self.charts.is_empty() {
+            out["charts_hidden"] = json!(self.charts_hidden);
+        }
+        out
     }
 
     /// Muda so as chaves enviadas, cada uma pela regra do setter do Livewire.
@@ -1684,6 +1825,9 @@ impl Runtime {
         }
         if let Some(Value::Bool(collapsed)) = input.get("actions_collapsed") {
             self.actions_collapsed = *collapsed;
+        }
+        if let Some(Value::Bool(hidden)) = input.get("charts_hidden") {
+            self.charts_hidden = *hidden;
         }
         if input.get("clear_search_history") == Some(&Value::Bool(true)) {
             self.search_history.clear();
@@ -1847,6 +1991,9 @@ impl Runtime {
         });
         if !self.tabs.is_empty() {
             schema["tabs"] = self.tabs.iter().map(ListingTab::schema).collect();
+        }
+        if !self.charts.is_empty() {
+            schema["charts"] = self.charts.iter().map(ListingChart::schema).collect();
         }
         schema
     }

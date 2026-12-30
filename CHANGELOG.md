@@ -21,6 +21,19 @@ Rust leaves beta.
 - `Health::help(name, text)` says what to do about a check. A panel of any plugin opens its cards with `Panel::detail` and
   `Panel::run_card`.
 - Passwords and tokens in the error of a health check are hidden, on the screen and in the notices.
+- **Charts over the listing.** `charts` in the config of a screen draws bars per day, week, or month (`trend`), or per value
+  of a column (`breakdown`), with a count, a sum, or an average. A click on a bar filters the listing and the other
+  charts. `--chart=` in `ptah:config`, a field in the visual editor, and `GET /ptah/api/crud/{screen}/charts`.
+
+### Fixed
+
+- **A `breakdown` of the dashboard over a true or false column** showed the false rows as "No value".
+- Two bars of a `breakdown` with the same value could change places at each visit.
+- A `breakdown` over a date showed it as the database writes it (`2026-10-08T10:00:00`), not as `08/10/2026 10:00`.
+
+### Documentation
+
+- `PTAH_AI_ALLOW_GUESTS` has no effect yet: the chat needs a signed-in person.
 
 ## [0.9.0] - 2026-12-29
 

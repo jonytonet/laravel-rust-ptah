@@ -3,6 +3,7 @@
 //! types.ts: Schema, Listing, Preferences):
 //!
 //! - `GET {screen}/schema`, `GET {screen}` (com `restore`/`remember`);
+//! - `GET {screen}/charts` (os graficos sobre a listagem, com o estado dela);
 //! - `GET|PUT {screen}/preferences`, `POST|DELETE {screen}/saved-filters`;
 //! - `GET {screen}/columns`, `POST {screen}/columns/reset`;
 //! - `POST {screen}/bulk`;
@@ -122,6 +123,16 @@ pub async fn bulk(Params(key): Params<String>, request: Request) -> laravel::Res
     let (ok, remaining) = crud.bulk(&action, &ids, &request).await?;
     let answer = json!({ "ok": ok, "remaining": remaining, "messages": crud.messages });
     Ok(if ok { Json(answer).into_response() } else { unprocessable(answer) })
+}
+
+/// Os graficos sobre a listagem, com o estado dela na query string.
+pub async fn charts(Params(key): Params<String>, request: Request) -> laravel::Result<impl IntoResponse> {
+    let mut crud = Runtime::new(&key, &request, false).await?;
+    if !crud.has_charts() {
+        laravel::abort!(404);
+    }
+    crud.apply_state(&query(&request)).await?;
+    Ok(Json(json!({ "data": crud.charts().await? })))
 }
 
 /// De 2 a 10 registros da listagem lado a lado: `POST {ids, state}`.
