@@ -1116,7 +1116,7 @@ SQLite.
 - **0.10.x** — still Laravel for Rust 0.7 or newer; charts over the listing, and health cards that open (`@ptah-ui/kit` 0.7).
 - **1.0** — when Laravel for Rust leaves beta.
 
-Depend on `laravel-rust-ptah = "0.10"` (not an exact `=0.10.0`: `ptah:upgrade-check` warns about it).
+Depend on `laravel-rust-ptah = "0.10"` (not an exact `=0.10.1`: `ptah:upgrade-check` warns about it).
 
 **From 0.3 or older**, update Laravel for Rust first:
 

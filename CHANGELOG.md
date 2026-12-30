@@ -13,7 +13,9 @@ Rust leaves beta.
 
 ## [Unreleased]
 
-## [0.10.0] - 2026-12-30
+## [0.10.1] - 2026-12-30
+
+The tag `v0.10.0` was created by mistake on the code of 0.9.0, and there is no 0.10.0 on crates.io. Use 0.10.1.
 
 The plugins go with it: `laravel-rust-ptah-br`, `laravel-rust-ptah-webhooks`, and `laravel-rust-ptah-health` 0.2.0. The
 plugins 0.1.0 need ptah 0.9.

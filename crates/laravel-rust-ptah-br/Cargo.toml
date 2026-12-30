@@ -20,6 +20,6 @@ postgres = ["laravel-rust-ptah/postgres"]
 
 [dependencies]
 laravel-rust = { version = ">=0.7", default-features = false, features = ["database"] }
-laravel-rust-ptah = { version = "0.10", path = "../laravel-rust-ptah", default-features = false }
+laravel-rust-ptah = { version = "0.10.1", path = "../laravel-rust-ptah", default-features = false }
 regex = "1"
 serde_json = "1"

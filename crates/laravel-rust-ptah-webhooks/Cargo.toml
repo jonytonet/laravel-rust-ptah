@@ -20,7 +20,7 @@ postgres = ["laravel-rust-ptah/postgres"]
 
 [dependencies]
 laravel-rust = { version = ">=0.7", default-features = false, features = ["database"] }
-laravel-rust-ptah = { version = "0.10", path = "../laravel-rust-ptah", default-features = false }
+laravel-rust-ptah = { version = "0.10.1", path = "../laravel-rust-ptah", default-features = false }
 futures-util = { version = "0.3", default-features = false }
 hmac = "0.13"
 serde = { version = "1", features = ["derive"] }
