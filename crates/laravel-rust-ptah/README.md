@@ -38,7 +38,7 @@ laravel new my-app --rust
 cd my-app
 
 # 2. The crate
-cargo add laravel-rust-ptah        # or, in Cargo.toml: laravel-rust-ptah = "0.9"
+cargo add laravel-rust-ptah        # or, in Cargo.toml: laravel-rust-ptah = "0.10"
 ```
 
 3. Register the provider in `src/app.rs` (a package's commands only exist once its provider is
@@ -543,7 +543,7 @@ PtahServiceProvider::new().plugin(ptah_health::Health::new())
 It watches the application. For a MASTER (or for everyone, with the permissions module off and
 `PTAH_STRUCTURE_EDITOR=true`), a screen at `/ptah-health` has a card for each check, with its value and its last
 24 hours, and a card on the dashboard counts the problems. Run `laravel migrate` after you add it, and keep the
-schedule running. The screen needs `@ptah-ui/kit` 0.6.0 and the page `Ptah/Panel`, which `laravel ptah:install`
+schedule running. The screen needs `@ptah-ui/kit` 0.7.0 and the page `Ptah/Panel`, which `laravel ptah:install`
 writes in a project that does not have it.
 
 | Check | It is a problem when |
@@ -1036,7 +1036,7 @@ the screens, and the commands are the same.
 
 ```toml
 laravel-rust = { version = "0.7", features = ["database-mysql"] }
-laravel-rust-ptah = { version = "0.9", default-features = false, features = ["mysql"] }
+laravel-rust-ptah = { version = "0.10", default-features = false, features = ["mysql"] }
 ```
 
 ```ini
@@ -1113,13 +1113,14 @@ SQLite.
 - **0.7.x** — still Laravel for Rust 0.7 or newer; entering as another user (`@ptah-ui/kit` 0.5).
 - **0.8.x** — still Laravel for Rust 0.7 or newer; MySQL.
 - **0.9.x** — still Laravel for Rust 0.7 or newer; plugins and panels (`@ptah-ui/kit` 0.6).
+- **0.10.x** — still Laravel for Rust 0.7 or newer; charts over the listing, and health cards that open (`@ptah-ui/kit` 0.7).
 - **1.0** — when Laravel for Rust leaves beta.
 
-Depend on `laravel-rust-ptah = "0.9"` (not an exact `=0.9.0`: `ptah:upgrade-check` warns about it).
+Depend on `laravel-rust-ptah = "0.10"` (not an exact `=0.10.0`: `ptah:upgrade-check` warns about it).
 
 **From 0.3 or older**, update Laravel for Rust first:
 
-1. In `Cargo.toml`, set `laravel-rust = "0.7"` and `laravel-rust-ptah = "0.9"`, then `cargo update`.
+1. In `Cargo.toml`, set `laravel-rust = "0.7"` and `laravel-rust-ptah = "0.10"`, then `cargo update`.
 2. Follow the upgrade guide of Laravel for Rust (`docs/upgrade.md` of the `laravel-rust` crate), one
    version at a time. The change that every application meets: in `database/migrations`, including the
    files that `ptah:forge` wrote, `AnyTransaction` is now `Transaction`.

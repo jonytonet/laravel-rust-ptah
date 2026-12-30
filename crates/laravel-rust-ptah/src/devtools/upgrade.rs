@@ -251,7 +251,7 @@ fn panel_page(root: &Path) -> Vec<Value> {
         "panel_page",
         "warn",
         "a plugin has a panel, and the page that draws it (resources/js/pages/Ptah/Panel) is missing".to_owned(),
-        "npm install @ptah-ui/kit@latest (0.6.0 or newer), laravel ptah:install, then npm run build",
+        "npm install @ptah-ui/kit@latest (0.7.0 or newer), laravel ptah:install, then npm run build",
     )]
 }
 
@@ -333,6 +333,8 @@ mod tests {
     #[test]
     fn achado_do_pacote_antigo() {
         let root = std::env::temp_dir().join(format!("ptah-upgrade-{}-oldui", std::process::id()));
+        // O Windows repete os numeros de processo: a pasta pode ser a de uma rodada antiga.
+        let _ = std::fs::remove_dir_all(&root);
         let pages = root.join("resources").join("js").join("pages");
         std::fs::create_dir_all(&pages).unwrap();
         std::fs::write(root.join("package.json"), "{\"dependencies\":{\"@ptah-ui/kit\":\"^0.1.0\"}}").unwrap();
@@ -345,5 +347,6 @@ mod tests {
         assert_eq!(found.len(), 2, "{found:?}");
         assert!(found.iter().all(|f| f["check"] == "ui_package" && f["level"] == "warn"));
         assert!(found[1]["message"].as_str().unwrap().contains("resources/js/pages/Mine.vue"));
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

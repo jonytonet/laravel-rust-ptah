@@ -14,7 +14,7 @@ PtahServiceProvider::new().plugin(ptah_health::Health::new())
 It watches the application. For a MASTER (or for everyone, with the permissions module off and
 `PTAH_STRUCTURE_EDITOR=true`), a screen at `/ptah-health` has a card for each check, with its value and its last
 24 hours, and a card on the dashboard counts the problems. Run `laravel migrate` after you add it, and keep the
-schedule running. The screen needs `@ptah-ui/kit` 0.6.0 and the page `Ptah/Panel`, which `laravel ptah:install`
+schedule running. The screen needs `@ptah-ui/kit` 0.7.0 and the page `Ptah/Panel`, which `laravel ptah:install`
 writes in a project that does not have it.
 
 | Check | It is a problem when |

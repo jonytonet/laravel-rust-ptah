@@ -2346,7 +2346,7 @@ dependencies = [
 
 [[package]]
 name = "laravel-rust-ptah"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "base64 0.23.1",
  "calamine",
@@ -2372,7 +2372,7 @@ dependencies = [
 
 [[package]]
 name = "laravel-rust-ptah-health"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "fs4",
  "laravel-rust",
