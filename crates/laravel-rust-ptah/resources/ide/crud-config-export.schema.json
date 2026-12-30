@@ -893,6 +893,17 @@
                                     "breakdown"
                                 ]
                             },
+                            "style": {
+                                "type": "string",
+                                "enum": [
+                                    "bar",
+                                    "line",
+                                    "area",
+                                    "donut"
+                                ],
+                                "default": "bar",
+                                "description": "trend: bar, line or area; breakdown: bar or donut (count and sum)"
+                            },
                             "label": {
                                 "type": "string"
                             },

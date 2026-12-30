@@ -28,12 +28,16 @@ use crate::relations::{self, Hop};
 use crate::render::php_string;
 
 pub(crate) const TYPES: [&str; 2] = ["trend", "breakdown"];
+/// Como cada tipo pode ser desenhado; o primeiro e o padrao.
+const TREND_STYLES: [&str; 3] = ["bar", "line", "area"];
+const BREAKDOWN_STYLES: [&str; 2] = ["bar", "donut"];
+pub(crate) const STYLES: [&str; 4] = ["bar", "line", "area", "donut"];
 pub(crate) const AGGREGATES: [&str; 3] = ["count", "sum", "avg"];
 pub(crate) const GROUPS: [&str; 3] = ["day", "week", "month"];
 pub(crate) const FORMATS: [&str; 3] = ["number", "money", "percent"];
 pub(crate) const COLORS: [&str; 4] = ["primary", "success", "danger", "warn"];
 /// As opcoes de uma linha, na ordem em que `line` as escreve.
-const OPTIONS: [&str; 12] = ["type", "label", "aggregate", "field", "format", "date_field", "group", "days", "group_by", "limit", "color", "labels"];
+const OPTIONS: [&str; 13] = ["type", "style", "label", "aggregate", "field", "format", "date_field", "group", "days", "group_by", "limit", "color", "labels"];
 
 static KEY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[A-Za-z0-9_-]{1,40}$").expect("regex"));
 
@@ -97,6 +101,13 @@ pub(crate) fn problem(chart: &Value) -> Option<String> {
     if !TYPES.contains(&text("type")) {
         return Some(format!("the type is not one of {}", TYPES.join(", ")));
     }
+    let known = if text("type") == "trend" { &TREND_STYLES[..] } else { &BREAKDOWN_STYLES };
+    if given("style").is_some() && !known.contains(&text("style")) {
+        return Some(format!("the style of a {} is not one of {}", text("type"), known.join(", ")));
+    }
+    if text("style") == "donut" && text("aggregate") == "avg" {
+        return Some("a donut takes count or sum: averages do not add up to a whole".into());
+    }
     for (name, known) in [("aggregate", &AGGREGATES[..]), ("group", &GROUPS), ("format", &FORMATS), ("color", &COLORS)] {
         if given(name).is_some() && !known.contains(&text(name)) {
             return Some(format!("the {name} is not one of {}", known.join(", ")));
@@ -135,8 +146,12 @@ impl ListingChart {
         self.widget.get("group").and_then(Value::as_str).unwrap_or("day")
     }
 
+    pub fn style(&self) -> &str {
+        self.widget.get("style").and_then(Value::as_str).unwrap_or("bar")
+    }
+
     pub fn schema(&self) -> Value {
-        json!({ "key": self.key, "type": self.widget["type"], "label": self.widget["label"] })
+        json!({ "key": self.key, "type": self.widget["type"], "style": self.style(), "label": self.widget["label"] })
     }
 
     /// `=valor`, ou `null` para os registros sem um.
@@ -259,6 +274,8 @@ mod tests {
         let written = "by_status:type=breakdown:label=By Status:group_by=status:limit=3:labels=late=Late!;open=Open;2=Two;10=Ten";
         assert_eq!(line(&parse("by_status:type=breakdown:group_by=status:limit=3:labels=open=Open; 10=Ten;late=Late!;2=Two;x")), written);
         assert_eq!(labels(&json!({"labels": ["No", "Yes"]})), *json!({"0": "No", "1": "Yes"}).as_object().unwrap());
+        let written = "a:type=breakdown:style=donut:label=A:aggregate=sum:field=total:group_by=status";
+        assert_eq!((problem(&parse(written)), line(&parse(written))), (None, written.to_owned()));
         assert_eq!(from_text("a:type=trend\r\n\r\nb:type=trend").len(), 2);
     }
 
@@ -268,6 +285,7 @@ mod tests {
             "", "x", "x:type=pie:group_by=a", "x y:type=breakdown:group_by=a", "x:type=breakdown", "x:type=breakdown:group_by=a.b.c", "x:type=breakdown:group_by=a;b",
             "x:type=trend:aggregate=sum", "x:type=trend:aggregate=max:field=a", "x:type=trend:group=year", "x:type=trend:days=900", "x:type=trend:days=ten",
             "x:type=trend:date_field=a.b", "x:type=trend:format=hex", "x:type=trend:color=pink", "x:type=breakdown:group_by=a:limit=0",
+            "x:type=trend:style=donut", "x:type=breakdown:group_by=a:style=line", "x:type=breakdown:group_by=a:style=donut:aggregate=avg:field=b",
         ] {
             assert!(problem(&parse(wrong)).is_some(), "{wrong}");
         }

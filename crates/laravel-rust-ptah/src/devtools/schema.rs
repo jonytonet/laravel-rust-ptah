@@ -113,6 +113,7 @@ fn charts() -> Value {
             "properties": {
                 "key": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,40}$"},
                 "type": {"type": "string", "enum": listing_charts::TYPES},
+                "style": {"type": "string", "enum": listing_charts::STYLES, "default": "bar", "description": "trend: bar, line or area; breakdown: bar or donut (count and sum)"},
                 "label": {"type": "string"},
                 "aggregate": {"type": "string", "enum": listing_charts::AGGREGATES, "default": "count"},
                 "field": {"type": "string", "description": "The column of sum and avg"},

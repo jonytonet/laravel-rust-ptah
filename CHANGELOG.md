@@ -22,8 +22,8 @@ Rust leaves beta.
   `Panel::run_card`.
 - Passwords and tokens in the error of a health check are hidden, on the screen and in the notices.
 - **Charts over the listing.** `charts` in the config of a screen draws bars per day, week, or month (`trend`), or per value
-  of a column (`breakdown`), with a count, a sum, or an average. A click on a bar filters the listing and the other
-  charts. `--chart=` in `ptah:config`, a field in the visual editor, and `GET /ptah/api/crud/{screen}/charts`.
+  of a column (`breakdown`), with a count, a sum, or an average. `style` draws them as a `line`, an `area`, or a `donut`.
+  A click on a bar filters the listing and the other charts. `--chart=` in `ptah:config`, a field in the visual editor, and `GET /ptah/api/crud/{screen}/charts`.
 
 ### Fixed
 

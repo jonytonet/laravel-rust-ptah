@@ -727,7 +727,7 @@ impl Runtime {
             }
             let mut widget: Map<String, Value> = Map::new();
             widget.insert("label".into(), json!(named("label").trim()));
-            for key in ["type", "aggregate", "format", "color", "group", "days", "limit"] {
+            for key in ["type", "style", "aggregate", "format", "color", "group", "days", "limit"] {
                 if let Some(value) = item.get(key).filter(|v| !v.is_null()) {
                     widget.insert(key.into(), value.clone());
                 }
@@ -812,6 +812,7 @@ impl Runtime {
             }
             let mut drawn = crate::dashboard::chart(&chart, &self.cfg.table, query, self.catalog.clone()).await;
             let selected = self.chart_filters.get(&chart.key).and_then(Value::as_str);
+            drawn.insert("style".into(), json!(chart.style()));
             drawn.insert("selected".into(), selected.map_or(Value::Null, |v| json!({ "value": v, "label": chart.value_label(v) })));
             out.push(Value::Object(drawn));
         }
