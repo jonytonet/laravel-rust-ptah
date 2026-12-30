@@ -603,8 +603,11 @@ async fn breakdown_of(src: Source, w: &Map<String, Value>, group_col: String) ->
         _ => col("*").count(),
     };
     let grouped = src.query.clone().unordered().select(select).group_by([g.clone()]);
-    // O grupo desempata: duas barras iguais nao trocam de lugar a cada visita.
-    let rows = grouped.order_by(order.desc()).order_by(g.asc()).limit(limit).get::<JsonRow>().await?;
+    // O grupo desempata: duas barras iguais nao trocam de lugar a cada visita. Uma soma de nada vale
+    // 0 e o grupo sem valor e o ultimo do empate, nos dois bancos.
+    let amount = db::expr(db::raw!("coalesce({order}, 0)"));
+    let empty = db::expr(db::raw!("case when {g} is null then 1 else 0 end"));
+    let rows = grouped.order_by(amount.desc()).order_by(empty.asc()).order_by(g.asc()).limit(limit).get::<JsonRow>().await?;
     let mut totals_select = vec![col("*").count().alias("ptah_n")];
     if let Some(f) = &field {
         totals_select.push(col(f.as_str()).sum().alias("ptah_s"));
