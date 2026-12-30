@@ -2377,6 +2377,7 @@ dependencies = [
  "fs4",
  "laravel-rust",
  "laravel-rust-ptah",
+ "regex",
  "serde_json",
  "tokio",
  "tracing",

@@ -13,6 +13,15 @@ Rust leaves beta.
 
 ## [Unreleased]
 
+### Added
+
+- **The cards of `/ptah-health` open** (`@ptah-ui/kit` 0.7.0): the reason, since when, what to do, the jobs and deliveries that
+  failed with their error, what happened in each half hour, and the problems of the last 30 days. Until now the reason of
+  a problem was gone when it was over. A new migration creates `ptah_health_events`: run `migrate`.
+- `Health::help(name, text)` says what to do about a check. A panel of any plugin opens its cards with `Panel::detail` and
+  `Panel::run_card`.
+- Passwords and tokens in the error of a health check are hidden, on the screen and in the notices.
+
 ## [0.9.0] - 2026-12-29
 
 ### Added

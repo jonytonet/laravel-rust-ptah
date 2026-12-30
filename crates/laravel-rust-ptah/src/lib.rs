@@ -125,7 +125,7 @@ pub use hooks::{CrudHooks, HookContext, HookError, HookFuture, Record};
 pub use sd::{LookupFuture, LookupItem, SearchDropdownSource};
 pub use menu::{MenuConfig, MenuItem, clear_cache as clear_menu_cache};
 pub use modules::ModulesConfig;
-pub use panel::{Panel, PanelCard, PanelMark, PanelView, Tone};
+pub use panel::{Panel, PanelCard, PanelDetail, PanelEvent, PanelItem, PanelList, PanelMark, PanelView, Tone};
 pub use notification::{
     Notification, NotificationsConfig, PtahNotificationCreated, channels as notification_channels, notify, notify_all, notify_current, notify_masters, notify_role,
 };
@@ -572,6 +572,8 @@ impl ServiceProvider for PtahServiceProvider {
                 if panels {
                     route.get("/ptah/api/panels/{screen}", panel::show);
                     route.post("/ptah/api/panels/{screen}/run", panel::run);
+                    route.get("/ptah/api/panels/{screen}/cards/{card}", panel::show_card);
+                    route.post("/ptah/api/panels/{screen}/cards/{card}/run", panel::run_card);
                 }
                 for path in &pages {
                     route.get(path, page::show);

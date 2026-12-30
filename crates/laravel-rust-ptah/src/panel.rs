@@ -15,6 +15,7 @@ use crate::screens::{self, Screen};
 
 type Later<T> = Pin<Box<dyn Future<Output = laravel::Result<T>> + Send>>;
 type Call<T> = Arc<dyn Fn() -> Later<T> + Send + Sync>;
+type CallOf<T> = Arc<dyn Fn(String) -> Later<T> + Send + Sync>;
 
 /// The panel of a screen ([`Screen::panel`]). Whoever reads the screen sees it.
 ///
@@ -26,6 +27,8 @@ type Call<T> = Arc<dyn Fn() -> Later<T> + Send + Sync>;
 pub struct Panel {
     show: Call<PanelView>,
     action: Option<(String, Call<()>)>,
+    detail: Option<CallOf<Option<PanelDetail>>>,
+    run_card: Option<CallOf<()>>,
     refresh: Option<Duration>,
 }
 
@@ -35,7 +38,7 @@ impl Panel {
     where
         F: Future<Output = laravel::Result<PanelView>> + Send + 'static,
     {
-        Self { show: Arc::new(move || Box::pin(show())), action: None, refresh: Some(Duration::from_secs(60)) }
+        Self { show: Arc::new(move || Box::pin(show())), action: None, detail: None, run_card: None, refresh: Some(Duration::from_secs(60)) }
     }
 
     /// A button that calls `run` and shows the panel again. Whoever reads the screen may use it, and
@@ -49,6 +52,27 @@ impl Panel {
         self
     }
 
+    /// What a click on a card opens, by the key of the card, or `None` when there is no such card.
+    /// Without it the cards do not open.
+    #[must_use]
+    pub fn detail<F>(mut self, detail: impl Fn(String) -> F + Send + Sync + 'static) -> Self
+    where
+        F: Future<Output = laravel::Result<Option<PanelDetail>>> + Send + 'static,
+    {
+        self.detail = Some(Arc::new(move |card| Box::pin(detail(card))));
+        self
+    }
+
+    /// Runs one card, for the ones whose detail says `runs`. It goes on when the person leaves the page.
+    #[must_use]
+    pub fn run_card<F>(mut self, run: impl Fn(String) -> F + Send + Sync + 'static) -> Self
+    where
+        F: Future<Output = laravel::Result<()>> + Send + 'static,
+    {
+        self.run_card = Some(Arc::new(move |card| Box::pin(run(card))));
+        self
+    }
+
     /// How often an open page asks again. `None`: never.
     #[must_use]
     pub fn refresh(mut self, every: Option<Duration>) -> Self {
@@ -58,21 +82,11 @@ impl Panel {
 
     /// The panel as the kit reads it.
     fn payload(&self, view: &PanelView) -> Value {
-        let cards: Vec<Value> = view
-            .cards
-            .iter()
-            .map(|c| {
-                let marks: Vec<Value> = c.history.iter().map(|m| json!({"from": instant(Some(m.from)), "to": instant(Some(m.to)), "tone": m.tone.key(), "text": m.text})).collect();
-                json!({
-                    "key": c.key, "label": c.label, "tone": c.tone.key(), "icon": c.icon, "value": c.value, "text": c.text,
-                    "since": instant(c.since), "history": marks,
-                })
-            })
-            .collect();
+        let cards: Vec<Value> = view.cards.iter().map(PanelCard::payload).collect();
         json!({"data": {
             "title": view.title, "tone": view.tone.key(), "checked_at": instant(view.checked_at),
             "poll_ms": self.refresh.map(|every| u64::try_from(every.as_millis()).unwrap_or(u64::MAX)),
-            "action": self.action.as_ref().map(|(label, _)| label), "cards": cards,
+            "action": self.action.as_ref().map(|(label, _)| label), "details": self.detail.is_some(), "cards": cards,
         }})
     }
 }
@@ -136,6 +150,63 @@ pub struct PanelCard {
     pub history: Vec<PanelMark>,
 }
 
+impl PanelCard {
+    fn payload(&self) -> Value {
+        let marks: Vec<Value> = self.history.iter().map(|m| json!({"from": instant(Some(m.from)), "to": instant(Some(m.to)), "tone": m.tone.key(), "text": m.text})).collect();
+        json!({
+            "key": self.key, "label": self.label, "tone": self.tone.key(), "icon": self.icon, "value": self.value, "text": self.text,
+            "since": instant(self.since), "history": marks,
+        })
+    }
+}
+
+/// What a click on a card opens.
+#[derive(Debug, Clone, Default)]
+pub struct PanelDetail {
+    pub card: PanelCard,
+    /// What to do.
+    pub help: String,
+    pub lists: Vec<PanelList>,
+    /// The times it had a problem in the last `days`, from the newest.
+    pub events: Vec<PanelEvent>,
+    pub days: u32,
+    /// Offers a button that calls [`Panel::run_card`].
+    pub runs: bool,
+}
+
+/// A list of a detail, such as the jobs that failed.
+#[derive(Debug, Clone, Default)]
+pub struct PanelList {
+    pub title: String,
+    pub items: Vec<PanelItem>,
+}
+
+/// A line of a list. `detail` is technical, such as an error.
+#[derive(Debug, Clone, Default)]
+pub struct PanelItem {
+    pub title: String,
+    pub detail: String,
+    pub at: Option<Timestamp>,
+}
+
+/// A time with a problem. `to` is `None` while it goes on.
+#[derive(Debug, Clone)]
+pub struct PanelEvent {
+    pub from: Timestamp,
+    pub to: Option<Timestamp>,
+    pub text: String,
+    pub detail: String,
+}
+
+impl PanelDetail {
+    fn payload(&self, runs: bool) -> Value {
+        let item = |i: &PanelItem| json!({"title": i.title, "detail": i.detail, "at": instant(i.at)});
+        let lists: Vec<Value> = self.lists.iter().map(|l| json!({"title": l.title, "items": l.items.iter().map(item).collect::<Vec<_>>()})).collect();
+        let events: Vec<Value> = self.events.iter().map(|e| json!({"from": instant(Some(e.from)), "to": instant(e.to), "text": e.text, "detail": e.detail})).collect();
+        json!({"data": {"card": self.card.payload(), "help": self.help, "lists": lists, "events": events, "days": self.days, "runs": runs && self.runs}})
+    }
+}
+
 /// A period of the history of a card.
 #[derive(Debug, Clone)]
 pub struct PanelMark {
@@ -169,6 +240,28 @@ pub async fn run(Params(key): Params<String>, request: Request) -> laravel::Resu
     Ok(Json(panel.payload(&(panel.show)().await?)))
 }
 
+/// The detail of the card of the address.
+async fn card_of(panel: &Panel, card: &str) -> laravel::Result<PanelDetail> {
+    let Some(detail) = &panel.detail else { laravel::abort!(404) };
+    let Some(found) = detail(card.to_owned()).await? else { laravel::abort!(404) };
+    Ok(found)
+}
+
+pub async fn show_card(Params((key, card)): Params<(String, String)>, request: Request) -> laravel::Result<Json<Value>> {
+    let panel = panel_of(&key, &request).await?;
+    Ok(Json(card_of(&panel, &card).await?.payload(panel.run_card.is_some())))
+}
+
+pub async fn run_card(Params((key, card)): Params<(String, String)>, request: Request) -> laravel::Result<Json<Value>> {
+    let panel = panel_of(&key, &request).await?;
+    let Some(run) = &panel.run_card else { laravel::abort!(404) };
+    if !card_of(&panel, &card).await?.runs {
+        laravel::abort!(404)
+    }
+    run(card.clone()).await?;
+    Ok(Json(card_of(&panel, &card).await?.payload(true)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -188,5 +281,22 @@ mod tests {
         assert_eq!((&data["cards"][0]["since"], &data["cards"][0]["history"][0]["tone"]), (&Value::Null, &json!("none")));
         let quiet = panel.refresh(None).action("Go", || async { Ok(()) }).payload(&PanelView::default());
         assert_eq!((&quiet["data"]["poll_ms"], &quiet["data"]["action"], &quiet["data"]["cards"]), (&Value::Null, &json!("Go"), &json!([])));
+        assert_eq!(quiet["data"]["details"], json!(false));
+        assert_eq!(Panel::new(|| async { Ok(PanelView::default()) }).detail(|_| async { Ok(None) }).payload(&PanelView::default())["data"]["details"], json!(true));
+    }
+
+    #[test]
+    fn detail() {
+        let at: Timestamp = "2026-12-29T12:00:00.5Z".parse().unwrap();
+        let detail = PanelDetail {
+            lists: vec![PanelList { title: "Jobs".into(), items: vec![PanelItem { title: "x".into(), at: Some(at), ..Default::default() }] }],
+            events: vec![PanelEvent { from: at, to: None, text: "down".into(), detail: String::new() }],
+            days: 30,
+            runs: true,
+            ..Default::default()
+        };
+        let data = &detail.payload(true)["data"];
+        assert_eq!((&data["lists"][0]["items"][0]["at"], &data["events"][0]["to"], &data["runs"]), (&json!("2026-12-29T12:00:00Z"), &Value::Null, &json!(true)));
+        assert_eq!(detail.payload(false)["data"]["runs"], json!(false));
     }
 }

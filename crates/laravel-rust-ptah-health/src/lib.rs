@@ -13,6 +13,7 @@
 //! monitoring of the server.
 
 mod checks;
+mod detail;
 mod panel;
 
 use std::future::Future;
@@ -29,6 +30,7 @@ use serde_json::{Map, Value, json};
 
 pub(crate) const CHECKS: &str = "ptah_health_checks";
 pub(crate) const HISTORY: &str = "ptah_health_history";
+pub(crate) const EVENTS: &str = "ptah_health_events";
 const MESSAGE_SIZE: usize = 500;
 /// The minutes the schedule may be silent, and a job may wait.
 pub(crate) const LATE: i64 = 10;
@@ -51,6 +53,7 @@ struct Check {
 pub struct Health {
     checks: Vec<Check>,
     skipped: Vec<String>,
+    helps: Vec<(String, String)>,
     portuguese: bool,
 }
 
@@ -106,6 +109,20 @@ impl Health {
             assert!(OWN.contains(name), "health: there is no check \"{name}\" to skip");
             self.skipped.push((*name).to_owned());
         }
+        self
+    }
+
+    /// What the detail of a check says to do about its problem. It is for the checks of the application,
+    /// and also replaces the text of one of the plugin. Call it after [`Health::check`].
+    ///
+    /// # Panics
+    ///
+    /// Panics when there is no check with that name.
+    #[must_use]
+    pub fn help(mut self, name: &str, text: &str) -> Self {
+        assert!(OWN.contains(&name) || self.checks.iter().any(|c| c.name == name), "health: there is no check \"{name}\" for a help");
+        self.helps.retain(|(of, _)| of != name);
+        self.helps.push((name.to_owned(), text.to_owned()));
         self
     }
 
@@ -170,7 +187,10 @@ impl Plugin for Health {
         plugin.portuguese = r.locale() == "pt_BR";
         let screen =
             Screen::new("ptah-health", CHECKS).page("/ptah-health").label(plugin.title()).icon("bx bx-pulse").gate(Administrators).default_config(plugin.config()).panel(
-                Panel::new(panel::show).action(plugin.say("Check now", "Verificar agora"), || async { store(&all().await).await }),
+                Panel::new(panel::show)
+                    .action(plugin.say("Check now", "Verificar agora"), || async { store(&all().await).await })
+                    .detail(detail::show)
+                    .run_card(|name| async move { run_one(&name).await }),
             );
         let card = Widget::stat(plugin.say("Health: problems", "Saúde: problemas")).link("/ptah-health").cache(0).gate(Administrators).stat_from(problems);
         let _ = PLUGIN.set(plugin);
@@ -220,6 +240,8 @@ struct Outcome {
     label: String,
     value: String,
     message: String,
+    /// The technical error, for the screen.
+    detail: String,
     problem: bool,
 }
 
@@ -246,17 +268,20 @@ impl<E: Into<laravel::Error>> From<E> for Wrong {
 async fn look(name: &str, label: &str, run: impl Future<Output = Result<Answer, Wrong>>) -> Outcome {
     let plugin = plugin();
     let unknown = |text: &str| Answer { value: String::new(), text: text.to_owned() };
+    let mut detail = String::new();
     let (found, problem) = match tokio::time::timeout(Duration::from_secs(10), run).await {
         Ok(Ok(found)) => (found, false),
         Ok(Err(Wrong::Problem(found))) => (found, true),
         Ok(Err(Wrong::Error(error))) => {
             tracing::warn!(check = name, %error, "ptah: a health check failed");
+            detail = detail::first_line(&error.to_string());
             (unknown(plugin.say("It could not be checked. The log says why.", "Não foi possível verificar. O motivo está no log.")), true)
         }
         Err(_) => (unknown(plugin.say("It did not finish in 10 seconds.", "Não terminou em 10 segundos.")), true),
     };
-    let message: String = found.text.replace('\0', "").trim().chars().take(MESSAGE_SIZE).collect();
-    Outcome { name: name.into(), label: label.into(), value: found.value, message, problem }
+    let text = if problem { detail::safe(&found.text) } else { found.text };
+    let message: String = text.replace('\0', "").trim().chars().take(MESSAGE_SIZE).collect();
+    Outcome { name: name.into(), label: label.into(), value: found.value, message, detail, problem }
 }
 
 /// Runs every check, in the order of the screen.
@@ -269,12 +294,32 @@ async fn all() -> Vec<Outcome> {
         }
     }
     for check in &plugin.checks {
-        // An error of the application is its message.
-        let text = |text: String| Answer { value: String::new(), text };
-        let run = async { (check.run)().await.map(text).map_err(|error| Wrong::Problem(text(error.to_string()))) };
-        out.push(look(&check.name, &check.label, run).await);
+        out.push(look_at(check).await);
     }
     out
+}
+
+/// Runs a check of the application, whose error is the message.
+async fn look_at(check: &Check) -> Outcome {
+    let text = |text: String| Answer { value: String::new(), text };
+    let run = async { (check.run)().await.map(text).map_err(|error| Wrong::Problem(text(error.to_string()))) };
+    look(&check.name, &check.label, run).await
+}
+
+/// Runs a check from its detail.
+async fn run_one(name: &str) -> laravel::Result<()> {
+    let plugin = plugin();
+    let own = plugin.own().into_iter().find(|(own, ..)| *own == name && plugin.watches(name));
+    let result = if let Some((name, label, _, run)) = own {
+        look(name, label, run).await
+    } else if let Some(check) = plugin.checks.iter().find(|c| c.name == name) {
+        look_at(check).await
+    } else {
+        return Ok(());
+    };
+    let stored = db::table(CHECKS).filter(col("name").eq(name.to_owned())).get::<JsonRow>().await?;
+    keep(&result, &stored, laravel::now().timestamp()).await?;
+    panel::remember(&[result]).await
 }
 
 fn at(time: Timestamp) -> db::Value<'static> {
@@ -311,7 +356,9 @@ async fn silent() -> laravel::Result<()> {
         .update(Values::new().set("status", "problem").set("message", message.clone()).set("changed_at", at(now)))
         .await?;
     if changed > 0 {
-        tell(&Outcome { name: "schedule".into(), label: plugin.schedule_label(), value: String::new(), message, problem: true }).await;
+        let stopped = Outcome { name: "schedule".into(), label: plugin.schedule_label(), value: String::new(), message, detail: String::new(), problem: true };
+        tell(&stopped).await;
+        detail::note(&stopped, now).await?;
     }
     Ok(())
 }
@@ -320,45 +367,56 @@ async fn silent() -> laravel::Result<()> {
 async fn store(results: &[Outcome]) -> laravel::Result<()> {
     let now = laravel::now().timestamp();
     let stored = db::table(CHECKS).get::<JsonRow>().await?;
-    let text = |row: &Map<String, Value>, field: &str| row.get(field).and_then(Value::as_str).unwrap_or_default().to_owned();
     for r in results {
-        let Some(JsonRow(line)) = stored.iter().find(|JsonRow(line)| text(line, "name") == r.name) else {
-            let values = Values::new()
-                .set("name", r.name.clone())
-                .set("label", r.label.clone())
-                .set("status", r.status())
-                .set("value", r.value.clone())
-                .set("message", r.message.clone())
-                .set("checked_at", at(now))
-                .set("changed_at", at(now));
-            if db::table(CHECKS).insert_or_ignore(values).await? > 0 && r.problem {
-                tell(r).await;
-            }
-            continue;
-        };
-        // Of two runs at the same time, only one sees the status change.
-        let changed = db::table(CHECKS)
-            .filter(col("name").eq(r.name.clone()) & col("status").ne(r.status()))
-            .update(Values::new().set("status", r.status()).set("changed_at", at(now)))
-            .await?;
-        db::table(CHECKS)
-            .filter(col("name").eq(r.name.clone()))
-            .update(Values::new().set("label", r.label.clone()).set("value", r.value.clone()).set("message", r.message.clone()).set("checked_at", at(now)))
-            .await?;
-        // The first run of the schedule is not news.
-        if changed > 0 && (r.problem || line.get("checked_at").is_some_and(|v| !v.is_null())) {
-            tell(r).await;
-        }
+        keep(r, &stored, now).await?;
     }
     panel::remember(results).await?;
     // The checks that are gone.
     for JsonRow(line) in &stored {
         let name = text(line, "name");
         if !(results.iter().any(|r| r.name == name) || name == "schedule" && plugin().watches("schedule")) {
-            db::table(CHECKS).filter(col("name").eq(name)).delete().await?;
+            for table in [CHECKS, EVENTS] {
+                db::table(table).filter(col("name").eq(name.clone())).delete().await?;
+            }
         }
     }
-    Ok(())
+    detail::forget().await
+}
+
+fn text(row: &Map<String, Value>, field: &str) -> String {
+    row.get(field).and_then(Value::as_str).unwrap_or_default().to_owned()
+}
+
+/// Stores the result of a check.
+async fn keep(r: &Outcome, stored: &[JsonRow], now: Timestamp) -> laravel::Result<()> {
+    let Some(JsonRow(line)) = stored.iter().find(|JsonRow(line)| text(line, "name") == r.name) else {
+        let values = Values::new()
+            .set("name", r.name.clone())
+            .set("label", r.label.clone())
+            .set("status", r.status())
+            .set("value", r.value.clone())
+            .set("message", r.message.clone())
+            .set("checked_at", at(now))
+            .set("changed_at", at(now));
+        if db::table(CHECKS).insert_or_ignore(values).await? > 0 && r.problem {
+            tell(r).await;
+        }
+        return detail::note(r, now).await;
+    };
+    // Of two runs at the same time, only one sees the status change.
+    let changed = db::table(CHECKS)
+        .filter(col("name").eq(r.name.clone()) & col("status").ne(r.status()))
+        .update(Values::new().set("status", r.status()).set("changed_at", at(now)))
+        .await?;
+    db::table(CHECKS)
+        .filter(col("name").eq(r.name.clone()))
+        .update(Values::new().set("label", r.label.clone()).set("value", r.value.clone()).set("message", r.message.clone()).set("checked_at", at(now)))
+        .await?;
+    // The first run of the schedule is not news.
+    if changed > 0 && (r.problem || line.get("checked_at").is_some_and(|v| !v.is_null())) {
+        tell(r).await;
+    }
+    detail::note(r, now).await
 }
 
 async fn tell(r: &Outcome) {
@@ -382,7 +440,7 @@ async fn alive_now() -> laravel::Result<Option<Outcome>> {
     let line = db::table(CHECKS).filter(col("name").eq("schedule")).first::<JsonRow>().await?;
     Ok(line.map(|JsonRow(line)| {
         let text = |field: &str| line.get(field).and_then(Value::as_str).unwrap_or_default().to_owned();
-        Outcome { name: "schedule".into(), label: plugin().schedule_label(), value: String::new(), message: text("message"), problem: text("status") != "ok" }
+        Outcome { name: "schedule".into(), label: plugin().schedule_label(), value: String::new(), message: text("message"), detail: String::new(), problem: text("status") != "ok" }
     }))
 }
 
@@ -397,7 +455,7 @@ pub async fn health(
     let plugin = plugin();
     let mut results = all().await;
     if scheduled && plugin.watches("schedule") {
-        results.push(Outcome { name: "schedule".into(), label: plugin.schedule_label(), value: String::new(), message: plugin.say("Running.", "Rodando.").into(), problem: false });
+        results.push(Outcome { name: "schedule".into(), label: plugin.schedule_label(), value: String::new(), message: plugin.say("Running.", "Rodando.").into(), detail: String::new(), problem: false });
     }
     let mut stored = store(&results).await;
     if stored.is_ok() && !scheduled && plugin.watches("schedule") {
@@ -431,6 +489,15 @@ mod tests {
         // What is unexpected goes to the log, not to the screen.
         let hidden = look("x", "X", async { Err(laravel::Error::msg("password=secret").into()) }).await;
         assert!(hidden.problem && !hidden.message.contains("secret"));
+        assert_eq!(hidden.detail, "password=***");
+        let own = look("x", "X", async { Err(Wrong::Problem(Answer { value: String::new(), text: "token: abc refused".into() })) }).await;
+        assert_eq!((own.message.as_str(), own.detail.as_str()), ("token: *** refused", ""));
+    }
+
+    #[test]
+    #[should_panic(expected = "there is no check \"erp\" for a help")]
+    fn a_help_without_a_check() {
+        let _ = Health::new().help("erp", "Call.");
     }
 
     #[test]

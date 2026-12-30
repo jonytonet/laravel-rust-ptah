@@ -19,8 +19,8 @@ const SLOW_DATABASE: Duration = Duration::from_millis(500);
 /// The percent of the disk.
 const LEAST_FREE: f64 = 10.0;
 const CERTIFICATE_DAYS: i64 = 15;
-const WEBHOOKS: &str = "ptah_webhook_deliveries";
-const DAY: i64 = 24 * 60;
+pub(crate) const WEBHOOKS: &str = "ptah_webhook_deliveries";
+pub(crate) const DAY: i64 = 24 * 60;
 
 type Found = Result<Answer, Wrong>;
 type Run<'a> = Pin<Box<dyn Future<Output = Found> + Send + 'a>>;
@@ -97,7 +97,7 @@ impl Health {
                     Some(sizes) if sizes.pending == 0 => {}
                     Some(sizes) if sizes.oldest_pending.is_some() => {
                         if sizes.oldest_pending.is_some_and(|oldest| oldest < limit) {
-                            waiting = sizes.pending.try_into().unwrap_or_default();
+                            waiting = sizes.pending;
                         }
                     }
                     _ => {

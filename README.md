@@ -550,6 +550,11 @@ writes in a project that does not have it.
 
 - **When.** The schedule runs them every 5 minutes and stores the last result, and 24 hours of history. The
   screen only reads them, and asks again every minute. "Check now" runs the checks. A schedule that stopped cannot tell, so the screen and the card look at it when they open.
+- **A card opens** (`@ptah-ui/kit` 0.7.0). It shows the reason, since when, and what to do; the jobs or the deliveries that failed
+  in the last 24 hours, with the first line of the error; what happened in each half hour; and the problems of the
+  last 30 days, with the start, the end, and the reason. A button runs only that check. Passwords and tokens in the text
+  of an error become `***`. That is a search for patterns, such as `password=`: do not put a secret in the error of
+  a check of your own.
 - **Notices.** The MASTERs get one notification when a check goes wrong, and one when it is back.
 - **Monitoring.** `ptah:health` runs the checks now, prints them, and exits with 1 when there is a problem.
 - **Your own.** An error is a problem, and its text appears on the screen. A check has 10 seconds:
@@ -561,6 +566,8 @@ Health::new().check("erp", "ERP", || async {
 })
 ```
 
+- **What to do, in your words:** `.help("erp", "Call the ERP team.")`, after `.check(...)`. It also replaces the text of a check
+  of the plugin.
 - **Without one of them:** `.skip(&["certificate"])`. A server that cannot open its own public address needs that one off.
 - With Redis or SQS, only the default queue is watched, and SQS does not tell for how long a job waits.
 

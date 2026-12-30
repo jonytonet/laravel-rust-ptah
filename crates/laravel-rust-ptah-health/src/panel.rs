@@ -6,7 +6,7 @@ use laravel::time::Timestamp;
 use ptah::{JsonRow, PanelCard, PanelMark, PanelView, Tone};
 use serde_json::{Map, Value};
 
-use crate::{CHECKS, HISTORY, Health, Outcome, at, plugin};
+use crate::{CHECKS, HISTORY, Health, Outcome, at, plugin, text};
 
 /// The seconds of a line of the history.
 const PERIOD: i64 = 30 * 60;
@@ -36,16 +36,12 @@ pub(crate) async fn remember(results: &[Outcome]) -> laravel::Result<()> {
     Ok(())
 }
 
-fn text(row: &Map<String, Value>, field: &str) -> String {
-    row.get(field).and_then(Value::as_str).unwrap_or_default().to_owned()
-}
-
 fn number(row: &Map<String, Value>, field: &str) -> i64 {
     row.get(field).and_then(Value::as_i64).unwrap_or_default()
 }
 
 /// An instant of the database, which is in UTC and may not say so.
-fn moment(row: &Map<String, Value>, field: &str) -> Option<Timestamp> {
+pub(crate) fn moment(row: &Map<String, Value>, field: &str) -> Option<Timestamp> {
     let text = row.get(field)?.as_str()?;
     if text.ends_with('Z') || text.contains('+') { text.parse().ok() } else { format!("{text}Z").parse().ok() }
 }
